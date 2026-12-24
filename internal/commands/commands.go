@@ -125,9 +125,27 @@ func buildRoot() (console.TypedCommand, error) {
 	dir := dirOption()
 	pkg := packageOption()
 	checkOnly := checkOption()
-	root := console.TypedCommand{
+	helpArg := console.Arg[string]{
+		Name:    "command",
+		Usage:   "command to describe, for example generate or debug:container",
+		Default: "",
+	}
+	var root console.TypedCommand
+	helpHandler := func(ctx context.Context, values console.Values) (any, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		target, _ := helpArg.Value(values)
+		data, err := buildHelpData(&root, target)
+		if err != nil {
+			return nil, &console.CommandError{Err: err, Class: console.ClassUsage}
+		}
+		return data, nil
+	}
+	root = console.TypedCommand{
 		Name:    "concertalis",
 		Summary: "Concertalis framework distribution and CLI",
+		Options: []console.OptionDef{format},
 		Subcommands: []console.TypedCommand{
 			{
 				Name:    "generate",
@@ -177,6 +195,17 @@ func buildRoot() (console.TypedCommand, error) {
 			{
 				Name:    "debug",
 				Summary: "Inspect component state",
+				Options: []console.OptionDef{format},
+				Handler: func(ctx context.Context, _ console.Values) (any, error) {
+					if err := ctx.Err(); err != nil {
+						return nil, err
+					}
+					data, err := buildHelpData(&root, "debug")
+					if err != nil {
+						return nil, err
+					}
+					return data, nil
+				},
 				Subcommands: []console.TypedCommand{
 					{
 						Name:    "container",
@@ -213,7 +242,24 @@ func buildRoot() (console.TypedCommand, error) {
 					return buildVersionData(), nil
 				},
 			},
+			{
+				Name:    "help",
+				Summary: "Print help for a command",
+				Args:    []console.ArgDef{helpArg},
+				Options: []console.OptionDef{format},
+				Handler: helpHandler,
+			},
 		},
+	}
+	root.Handler = func(ctx context.Context, _ console.Values) (any, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		data, err := buildHelpData(&root, "")
+		if err != nil {
+			return nil, err
+		}
+		return data, nil
 	}
 	return root, nil
 }
@@ -398,6 +444,7 @@ func Run(ctx context.Context, argv []string, stdout, stderr io.Writer) int {
 func execute(ctx context.Context, root console.TypedCommand, argv []string, stdout, stderr io.Writer) int {
 	format := detectFormat(argv)
 	argv = normalizeArgv(argv)
+	argv, _ = extractHelp(root, argv)
 	if err := ctx.Err(); err != nil {
 		result := console.Result{ExitCode: console.ExitCodeFor(err), Err: err}
 		if renderErr := renderOutcome(format, result, stdout, stderr); renderErr != nil {

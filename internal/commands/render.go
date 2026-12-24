@@ -36,6 +36,8 @@ func renderText(result console.Result, stdout, stderr io.Writer) error {
 				}
 			}
 			return nil
+		case helpData:
+			return renderHelp(stdout, data)
 		default:
 			return nil
 		}
@@ -63,6 +65,66 @@ func renderText(result console.Result, stdout, stderr io.Writer) error {
 		}
 	}
 	return nil
+}
+
+func renderHelp(w io.Writer, data helpData) error {
+	if len(data.Commands) == 0 {
+		return nil
+	}
+	first := data.Commands[0]
+	if first.Name == "concertalis" {
+		_, _ = fmt.Fprintf(w, "%s - %s\n\n", first.Name, first.Summary)
+		_, _ = fmt.Fprintf(w, "Usage:\n  %s <command> [options]\n\n", first.Name)
+		_, _ = fmt.Fprintln(w, "Commands:")
+		width := 0
+		for _, command := range data.Commands[1:] {
+			name := strings.TrimPrefix(command.Name, "concertalis ")
+			if len(name) > width {
+				width = len(name)
+			}
+		}
+		for _, command := range data.Commands[1:] {
+			name := strings.TrimPrefix(command.Name, "concertalis ")
+			_, _ = fmt.Fprintf(w, "  %-*s  %s\n", width, name, command.Summary)
+		}
+		writeHelpOptions(w, first.Options)
+		return nil
+	}
+	_, _ = fmt.Fprintf(w, "%s - %s\n\n", first.Name, first.Summary)
+	_, _ = fmt.Fprintf(w, "Usage:\n  %s [options]\n", first.Name)
+	if len(data.Commands) > 1 {
+		_, _ = fmt.Fprintln(w, "\nCommands:")
+		width := 0
+		for _, command := range data.Commands[1:] {
+			name := strings.TrimPrefix(command.Name, "concertalis ")
+			if len(name) > width {
+				width = len(name)
+			}
+		}
+		for _, command := range data.Commands[1:] {
+			name := strings.TrimPrefix(command.Name, "concertalis ")
+			_, _ = fmt.Fprintf(w, "  %-*s  %s\n", width, name, command.Summary)
+		}
+	}
+	writeHelpOptions(w, first.Options)
+	return nil
+}
+
+func writeHelpOptions(w io.Writer, options []helpOption) {
+	if len(options) == 0 {
+		return
+	}
+	_, _ = fmt.Fprintln(w, "\nOptions:")
+	for _, option := range options {
+		_, _ = fmt.Fprintf(w, "  --%s  %s", option.Name, option.Usage)
+		if option.Default != "" {
+			_, _ = fmt.Fprintf(w, " (default %s)", option.Default)
+		}
+		if option.Required {
+			_, _ = fmt.Fprint(w, " (required)")
+		}
+		_, _ = fmt.Fprintln(w)
+	}
 }
 
 func writeServices(w io.Writer, services []debugService) {

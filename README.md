@@ -4,11 +4,13 @@
 
 Framework distribution, glue and the canonical concertalis CLI (generate, validate, debug, make, context, MCP, LSP).
 
-> **Status: v0.1.0, contract only.** v0.1.0 publishes the public contract in
-> [ADR 0001](docs/adr/0001-public-contract.md); no implementation ships yet, so
-> the importable package carries only its package documentation. The proposed
-> surface comes from the Concertalis ecosystem specification (§13),
-> which is maintained privately.
+> **Status: v0.1.0 released (contract only).** v0.1.0 publishes the public
+> contract in [ADR 0001](docs/adr/0001-public-contract.md); the importable package
+> carries only its package documentation. The unreleased work on `master` adds
+> the pinned compatibility library in the root package and the core `concertalis`
+> CLI (`generate`, `validate`, `debug:container`, `version`, `help`). It is not in
+> a release yet. See [the CLI guide](docs/cli.md) and
+> [ADR 0002](docs/adr/0002-cli-core.md) (Proposed).
 
 ## Module
 

@@ -6,6 +6,7 @@ repo_url = "https://github.com/concertalis/concertalis"
 repo_name = "concertalis/concertalis"
 nav = [
   { "Home" = "index.md" },
+  { "CLI" = "cli.md" },
   { "Compatibility" = "compatibility.md" },
   { "Glossary" = "glossary.md" },
   { "ADRs" = [

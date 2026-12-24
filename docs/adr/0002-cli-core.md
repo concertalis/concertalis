@@ -361,8 +361,8 @@ means no file is written.
 
 `internal/source` reads, `internal/check` validates and plans writes, and
 `internal/commands` owns parsing, rendering and CLI wiring. The root package
-does not import them. `internal/probe` is deleted once the library lands in the
-root package and its tests move there.
+does not import them. `internal/probe` was deleted when the library moved to
+the root package and its tests moved with it.
 
 ## Non-goals
 
