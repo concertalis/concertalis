@@ -1,6 +1,10 @@
-package probe
+package concertalis
 
 import (
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -8,6 +12,9 @@ import (
 func TestVersionConstant(t *testing.T) {
 	t.Parallel()
 
+	if Version != "0.2.0" {
+		t.Errorf("Version = %q, want 0.2.0", Version)
+	}
 	if !validVersion(Version) {
 		t.Errorf("Version %q is not major.minor.patch", Version)
 	}
@@ -79,11 +86,37 @@ func TestManifestLookup(t *testing.T) {
 	if !ok {
 		t.Fatal("Lookup(kernel): not found")
 	}
-	if release.Version != "0.1.0" {
-		t.Errorf("Lookup(kernel): got version %q, want 0.1.0", release.Version)
+	if release.Version != "0.2.0" {
+		t.Errorf("Lookup(kernel): got version %q, want 0.2.0", release.Version)
 	}
 	if _, ok := manifest.Lookup("distribution"); ok {
 		t.Error("Lookup(distribution): the distribution does not pin itself as a component")
+	}
+}
+
+func TestPinnedVersions(t *testing.T) {
+	t.Parallel()
+
+	want := map[string]string{
+		"contracts":    "0.1.0",
+		"container":    "0.2.1",
+		"config":       "0.2.0",
+		"kernel":       "0.2.0",
+		"console":      "0.2.0",
+		"intelligence": "0.6.0",
+	}
+	manifest := Pinned()
+	if len(manifest.Components) != len(want) {
+		t.Fatalf("Pinned has %d components, want %d", len(manifest.Components), len(want))
+	}
+	for _, release := range manifest.Components {
+		if got := want[release.Component]; got != release.Version {
+			t.Errorf("%s = %q, want %q", release.Component, release.Version, got)
+		}
+		delete(want, release.Component)
+	}
+	if len(want) != 0 {
+		t.Errorf("Pinned is missing components: %v", want)
 	}
 }
 
@@ -109,5 +142,34 @@ func TestValidationError(t *testing.T) {
 	err := (&ValidationError{Field: "manifest.name", Problem: "want a name"}).Error()
 	if !strings.Contains(err, "manifest.name") {
 		t.Errorf("Error: got %q", err)
+	}
+}
+
+func TestRootImportsOnlyStandardLibrary(t *testing.T) {
+	t.Parallel()
+
+	matches, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatalf("glob: %v", err)
+	}
+	fset := token.NewFileSet()
+	for _, name := range matches {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		for _, spec := range file.Imports {
+			path, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				t.Fatalf("%s: import %s: %v", name, spec.Path.Value, err)
+			}
+			first, _, _ := strings.Cut(path, "/")
+			if strings.Contains(first, ".") {
+				t.Errorf("%s imports %q, want only the standard library", name, path)
+			}
+		}
 	}
 }

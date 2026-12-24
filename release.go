@@ -1,7 +1,7 @@
-// Package probe holds a compiling translation of the v0.1.0 API sketch in
-// docs/adr/0001-public-contract.md. It is not the library and it is deleted when
-// the library lands.
-package probe
+// Package concertalis is the Concertalis framework distribution. It pins the
+// component versions known to work together and carries the canonical CLI in
+// cmd/concertalis.
+package concertalis
 
 import (
 	"strconv"
@@ -9,7 +9,7 @@ import (
 )
 
 // Version is the distribution's own version.
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 // Release pins one component at one exact version.
 type Release struct {
@@ -72,11 +72,11 @@ func (m Manifest) Lookup(component string) (Release, bool) {
 func Pinned() Manifest {
 	components := []Release{
 		{Component: "contracts", Version: "0.1.0"},
-		{Component: "container", Version: "0.1.0"},
-		{Component: "config", Version: "0.1.0"},
-		{Component: "kernel", Version: "0.1.0"},
-		{Component: "console", Version: "0.1.0"},
-		{Component: "intelligence", Version: "0.1.0"},
+		{Component: "container", Version: "0.2.1"},
+		{Component: "config", Version: "0.2.0"},
+		{Component: "kernel", Version: "0.2.0"},
+		{Component: "console", Version: "0.2.0"},
+		{Component: "intelligence", Version: "0.6.0"},
 	}
 	return Manifest{Name: "concertalis", Version: Version, Components: components}
 }

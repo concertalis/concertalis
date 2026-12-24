@@ -1,0 +1,10 @@
+github.com/concertalis/config v0.2.0 h1:yTL7SF5RF9wNg0M7z/mgfZ0oibuOqsqn2IsJ8y7n3uQ=
+github.com/concertalis/config v0.2.0/go.mod h1:g5xtkx+AHHyoehumKe2mJNHOfwH1GgpOnvT8Hs6nf8Y=
+github.com/concertalis/console v0.2.0 h1:NtOCqhB8uro34KwqRwe7xXcLdqJSqZhwJoBiZKY0VjQ=
+github.com/concertalis/console v0.2.0/go.mod h1:1Qz7FTbXn/IBYwkRIUmT7prXFZcV1dL+gF3Ie+o4axM=
+github.com/concertalis/contracts v0.1.0 h1:XZfaDl6rc5K69BIQgLa6/zx4i1qCp3evNxFG4a16E/Q=
+github.com/concertalis/contracts v0.1.0/go.mod h1:jPZCoML2wksRu1IWUFxq/8rk+S2DjmGPX68HdWju9zM=
+github.com/concertalis/intelligence v0.6.0 h1:8qnT1SL7kEsF7uxmDHcS0QvJ6l5fU0KYw8qYIaRHZS0=
+github.com/concertalis/intelligence v0.6.0/go.mod h1:2hARImuoph40sWW4FoVPRcSjJsNmNpZE57lwLOKMzno=
+github.com/concertalis/kernel v0.2.0 h1:dGGvGe+VltvGxF1ABjR+q97pOhmHUewilOCp0WFE5cY=
+github.com/concertalis/kernel v0.2.0/go.mod h1:0VSzxYt5BEC5Bz3ct1Bp4AKpkg96bXUmhafJH5SZPCw=
