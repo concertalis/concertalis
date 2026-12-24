@@ -5,12 +5,10 @@ Concertalis ecosystem: one module that pins the selected libraries to versions
 known to work together, and one `concertalis` command that scaffolds,
 generates, validates, debugs, makes and exposes the MCP and LSP surfaces.
 
-> **Status: v0.1.0 released (contract only).** The
-> [public contract ADR](adr/0001-public-contract.md) fixes the v0.1.0 surface.
-> The unreleased work on `master` adds the pinned compatibility library and the
-> core CLI commands (`generate`, `validate`, `debug:container`, `version` and
-> `help`). It is not in a release yet; [ADR 0002](adr/0002-cli-core.md) is
-> **Proposed**. See [the CLI guide](cli.md) and
+> **Status: v0.2.0.** The CLI has its core commands: `generate`, `validate`,
+> `debug:container`, `version` and `help`. The root package lists the component
+> versions that belong together. Scaffolding (`new`, `make`), the other `debug`
+> commands, MCP and LSP are planned. See [the CLI guide](cli.md) and
 > [compatibility](compatibility.md).
 
 ## What this repository is

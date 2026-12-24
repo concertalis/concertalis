@@ -4,13 +4,35 @@
 
 Framework distribution, glue and the canonical concertalis CLI (generate, validate, debug, make, context, MCP, LSP).
 
-> **Status: v0.1.0 released (contract only).** v0.1.0 publishes the public
-> contract in [ADR 0001](docs/adr/0001-public-contract.md); the importable package
-> carries only its package documentation. The unreleased work on `master` adds
-> the pinned compatibility library in the root package and the core `concertalis`
-> CLI (`generate`, `validate`, `debug:container`, `version`, `help`). It is not in
-> a release yet. See [the CLI guide](docs/cli.md) and
-> [ADR 0002](docs/adr/0002-cli-core.md) (Proposed).
+> **Status: v0.2.0.** The CLI has its core commands: `generate`, `validate`,
+> `debug:container`, `version` and `help`. The root package lists the component
+> versions that belong together. Scaffolding (`new`, `make`), the other `debug`
+> commands, MCP and LSP are planned. Until v1.0.0 a minor version may change the
+> commands and the API.
+
+## Install
+
+```text
+go install github.com/concertalis/concertalis/cmd/concertalis@v0.2.0
+```
+
+Requires Go 1.27 or later. Mark your services in Go code, then let the CLI write
+and check the code that builds them:
+
+```go
+//concertalis:container App
+var services = []container.Descriptor{
+	{Provider: "NewRepo", Provides: container.Key{Type: "*app.Repo"}, Lifetime: container.Singleton},
+}
+```
+
+```text
+concertalis generate
+concertalis validate
+```
+
+The CLI reads the source and never runs your application. See
+[the CLI guide](docs/cli.md).
 
 ## Module
 

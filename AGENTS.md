@@ -5,7 +5,7 @@ Framework distribution, glue and the canonical concertalis CLI (generate, valida
 ## Where things are
 
 - Design: ADRs in `docs/adr/` are the design authority. ADR 0001 fixes the public
-  contract; ADR 0002 (Proposed) records the core CLI.
+  contract; ADR 0002 records the core CLI.
 - Plan: Omniclank project `concertalis-distribution`, plan `concertalis-v1`.
   Cross-repo sequencing lives in the umbrella plan `initiative-v1`.
 - Foundation: applied by the scaffold task. `.drun/spec.drun` is the task list, `docs/` is the Zensical site and `docs/adr/` holds the ADRs. `SCAFFOLDING.md` records how the skeleton was made.
@@ -14,15 +14,13 @@ Framework distribution, glue and the canonical concertalis CLI (generate, valida
 ## Rules
 
 - Allowed direct ecosystem dependencies: `contracts`, `container`, `config`, `kernel`, `console`, `intelligence`. Optional adapters (none) live in separate modules.
-- Never import `github.com/concertalis/concertalis` (the distribution).
+- No other component may import `github.com/concertalis/concertalis` (the distribution).
 - Explicit constructor injection, no global service locator, no hidden I/O, standard library first.
 - Runtime reflection only where justified and documented; prefer static analysis and generated code.
 - Never present runtime behavior as statically proven.
 - Go 1.27 minimum. Verify every API against the installed toolchain before relying on it.
 - Nothing is pushed, tagged, published, opened as a pull request, released or
   changed on GitHub without the maintainer's approval.
-- Remove the temporary local `container` replacement from `go.mod` before
-  publishing.
 - Public contracts consumed by other repos change only through an ADR in `docs/adr/`.
 
 <!-- scaffold-go-project:agents:start -->

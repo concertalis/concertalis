@@ -23,15 +23,6 @@ func repoRoot(t *testing.T) string {
 	return root
 }
 
-func containerRoot(t *testing.T) string {
-	t.Helper()
-	root, err := filepath.Abs(filepath.Join(repoRoot(t), "..", "container"))
-	if err != nil {
-		t.Fatalf("abs container root: %v", err)
-	}
-	return root
-}
-
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -45,7 +36,7 @@ func writeFile(t *testing.T, path, content string) {
 func fixture(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
-	goMod := "module example.com/reader\n\ngo 1.27\n\nrequire github.com/concertalis/container v0.2.0\n\nreplace github.com/concertalis/container => " + filepath.ToSlash(containerRoot(t)) + "\n"
+	goMod := "module example.com/reader\n\ngo 1.27\n\nrequire github.com/concertalis/container v0.3.0\n"
 	writeFile(t, filepath.Join(dir, "go.mod"), goMod)
 	sum, err := os.ReadFile(filepath.Join(repoRoot(t), "go.sum"))
 	if err != nil {

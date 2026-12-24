@@ -1,6 +1,6 @@
 # ADR 0002: The core `concertalis` CLI commands
 
-- **Status:** Proposed
+- **Status:** Accepted on 2026-12-24
 - **Date:** 2026-12-24
 - **Deciders:** Phillarmonic Software
 - **Scope:** the `generate`, `validate`, `debug:container`, `version` and `help` commands and the pinned compatibility library
@@ -18,9 +18,7 @@ rejects `:` in a command name and has no built-in help, and `console.Run` drops
 handler data when a handler returns an error, while `validate` needs both the
 diagnostics and the data on a failing check. `container/gen` v0.2.0 also refuses
 to regenerate its own stale output because the old file no longer type-checks.
-The container repository changes that first, under its ADR 0002 amendment dated
-2026-12-24, and this repository consumes the local module until the reviewer
-publishes it.
+`container` v0.3.0 fixes that, under its ADR 0002 amendment dated 2026-12-24.
 
 ## Decision
 
@@ -133,21 +131,11 @@ The public version list is the `Pinned` value in the root package, and the root
 module's `go.mod` requires the same six components. The private ecosystem list is
 not read by any test or CI job; the maintainer compares the two before a release.
 The root package keeps only the standard library. The released versions for this
-work are `contracts 0.1.0`, `container 0.2.0`, `config 0.2.0`, `console 0.2.0`,
+work are `contracts 0.1.0`, `container 0.3.0`, `config 0.2.0`, `console 0.2.0`,
 `kernel 0.2.0` and `intelligence 0.6.0`, with the distribution at `0.2.0`.
 
-`Pinned` reports `container 0.3.0`, the version the reviewer will publish after
-the container amendment. Until then `go.mod` requires `container v0.2.0` and has
-the one local replacement:
-
-```text
-replace github.com/concertalis/container => ../container
-```
-
-That replacement carries a comment saying it must be removed before publishing.
-The compatibility test allows a difference between `Pinned` and `go.mod` only
-for `container 0.3.0` versus `v0.2.0`, and only while that replacement exists.
-Every other difference fails the test. `docs/compatibility.md` lists every
+A test fails when `Pinned` and `go.mod` differ, or when `go.mod` has a
+replacement. `docs/compatibility.md` lists every
 component and version and is kept equal to `Pinned` by a test.
 
 ## Commands

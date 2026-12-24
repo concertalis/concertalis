@@ -1,8 +1,6 @@
 # The concertalis CLI
 
-> **Unreleased.** This page describes the core CLI on `master` after v0.1.0.
-> It is not in a release yet. The pinned library and [ADR 0002](adr/0002-cli-core.md)
-> are also unreleased; ADR 0002 is **Proposed**.
+> Available since v0.2.0. The design is [ADR 0002](adr/0002-cli-core.md).
 
 The CLI reads a Go project's source and never runs the application. It has
 five commands:
@@ -21,22 +19,13 @@ and `debug:container` also accept `--dir` (default `.`) and `--package` (default
 
 ## Install
 
-The CLI requires Go 1.27 or later. It is not published in a release yet; build
-it from a checkout:
+The CLI requires Go 1.27 or later:
 
 ```console
-$ go install ./cmd/concertalis
+$ go install github.com/concertalis/concertalis/cmd/concertalis@v0.2.0
 ```
 
-or:
-
-```console
-$ go build -o bin/ ./cmd/concertalis
-```
-
-The repository's `go.mod` currently replaces `github.com/concertalis/container`
-with `../container` while the container generator amendment is unpublished. The
-maintainer removes that replacement before publishing.
+From a checkout, `go build -o bin/ ./cmd/concertalis` builds the same program.
 
 ## Mark your services
 

@@ -1,10 +1,7 @@
 # Security policy
 
-Concertalis v0.1.0 is the only released version. It is a contract-only release:
-the importable package carries its package documentation. The unreleased work
-on `master` adds the pinned compatibility library and the core CLI; it is not in
-a release yet.
+`v0.2.x` is supported.
 
-Please report suspected vulnerabilities privately to the maintainers through
-GitHub private vulnerability reporting. Do not open a public issue. Supported
-versions will be listed here as releases ship.
+Please report suspected vulnerabilities privately through GitHub private
+vulnerability reporting for <https://github.com/concertalis/concertalis>. Do not
+open a public issue.

@@ -112,16 +112,9 @@ func checkGoMod(t *testing.T, requires []requireLine, replaces []replaceLine, pi
 			t.Errorf("unexpected direct dependency %s", path)
 		}
 	}
-	if len(replaces) > 1 {
-		t.Fatalf("got %d replacements, want at most the container one", len(replaces))
-	}
 	for _, r := range replaces {
-		if r.oldPath != "github.com/concertalis/container" {
-			t.Errorf("unexpected replacement for %s", r.oldPath)
-		}
+		t.Errorf("go.mod replaces %s with %s; a published version cannot", r.oldPath, r.newPath)
 	}
-	containerReplaced := len(replaces) == 1 && replaces[0].oldPath == "github.com/concertalis/container" &&
-		replaces[0].newPath == "../container"
 
 	for _, release := range pinned.Components {
 		path := modulePrefix + release.Component
@@ -132,10 +125,6 @@ func checkGoMod(t *testing.T, requires []requireLine, replaces []replaceLine, pi
 		}
 		want := "v" + release.Version
 		if version == want {
-			continue
-		}
-		if release.Component == "container" && containerReplaced &&
-			release.Version == "0.3.0" && version == "v0.2.0" {
 			continue
 		}
 		t.Errorf("%s: Pinned says %s but go.mod requires %s", release.Component, want, version)

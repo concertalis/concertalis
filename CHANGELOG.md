@@ -6,7 +6,7 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-This work is not in a release yet.
+## [0.2.0] - 2026-12-24
 
 ### Added
 
@@ -17,14 +17,12 @@ This work is not in a release yet.
 - The core CLI commands `generate`, `validate`, `debug:container`, `version` and
   offline `help`, with textual and JSON output, registered diagnostic codes and
   golden tests that run the real binary on fixture modules.
-- [The CLI guide](docs/cli.md) and [ADR 0002](docs/adr/0002-cli-core.md), which
-  is **Proposed**.
+- [The CLI guide](docs/cli.md) and [ADR 0002](docs/adr/0002-cli-core.md).
 
 ### Changed
 
-- `go.mod` uses a temporary local replacement for
-  `github.com/concertalis/container` while the container generator amendment is
-  unpublished. The replacement is removed before publishing.
+- The module requires the six pinned components and `golang.org/x/tools`. The
+  root package still imports only the standard library.
 
 ### Removed
 
