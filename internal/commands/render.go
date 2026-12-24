@@ -46,11 +46,11 @@ func renderText(result console.Result, stdout, stderr io.Writer) error {
 	case debugData:
 		writeServices(stdout, data.Services)
 		_, _ = fmt.Fprintln(stderr, "incomplete: list is not complete")
-		writeProblems(stderr, data.internalProblems, data.Diagnostics)
+		writeProblems(stderr, data.internalProblems)
 	case generateData:
-		writeProblems(stderr, data.internalProblems, data.Diagnostics)
+		writeProblems(stderr, data.internalProblems)
 	case validateData:
-		writeProblems(stderr, data.internalProblems, data.Diagnostics)
+		writeProblems(stderr, data.internalProblems)
 	default:
 		if len(result.Problems) > 0 {
 			for _, problem := range result.Problems {
@@ -146,33 +146,18 @@ func writeServices(w io.Writer, services []debugService) {
 	}
 }
 
-func writeProblems(w io.Writer, problems []diag.Problem, diagnostics []contracts.Diagnostic) {
-	if len(problems) > 0 {
-		for _, problem := range problems {
-			location := problem.Location
-			switch {
-			case location.File == "":
-				_, _ = fmt.Fprintf(w, "%s: %s", problem.Code, problem.Symbol)
-			case problem.Detail != "":
-				_, _ = fmt.Fprintf(w, "%s:%d:%d: %s: %s: %s",
-					location.File, location.Line, location.Column, problem.Code, problem.Symbol, problem.Detail)
-			default:
-				_, _ = fmt.Fprintf(w, "%s:%d:%d: %s: %s",
-					location.File, location.Line, location.Column, problem.Code, problem.Symbol)
-			}
-			_, _ = fmt.Fprintln(w)
-			for _, related := range problem.Related {
-				_, _ = fmt.Fprintf(w, "  related: %s: %s\n", related.Symbol, related.Message)
-			}
+func writeProblems(w io.Writer, problems []diag.Problem) {
+	for _, problem := range problems {
+		if location := problem.Location; location.File != "" {
+			_, _ = fmt.Fprintf(w, "%s: ", locationText(location))
 		}
-		return
-	}
-	for _, diagnostic := range diagnostics {
-		location := diagnostic.Location
-		_, _ = fmt.Fprintf(w, "%s:%d:%d: %s: %s\n",
-			location.File, location.Line, location.Column, diagnostic.Code, diagnostic.Symbol)
-		for _, related := range diagnostic.Related {
+		_, _ = fmt.Fprintf(w, "%s: %s: %s\n", problem.Code, problem.Symbol, problem.Detail)
+		for _, related := range problem.Related {
 			_, _ = fmt.Fprintf(w, "  related: %s: %s\n", related.Symbol, related.Message)
 		}
 	}
+}
+
+func locationText(location contracts.Location) string {
+	return fmt.Sprintf("%s:%d:%d", location.File, location.Line, location.Column)
 }

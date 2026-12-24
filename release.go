@@ -72,7 +72,7 @@ func (m Manifest) Lookup(component string) (Release, bool) {
 func Pinned() Manifest {
 	components := []Release{
 		{Component: "contracts", Version: "0.1.0"},
-		{Component: "container", Version: "0.2.1"},
+		{Component: "container", Version: "0.3.0"},
 		{Component: "config", Version: "0.2.0"},
 		{Component: "kernel", Version: "0.2.0"},
 		{Component: "console", Version: "0.2.0"},

@@ -59,8 +59,13 @@ type Package struct {
 	ListLocation   contracts.Location
 	ListElements   int
 	Descriptors    []Descriptor
-	Problems       []diag.Problem
-	Types          *types.Package
+	// Unread holds the keys of descriptors that were refused for another
+	// reason. UnreadUnknown is true when a refused descriptor has no readable
+	// key. Neither key can be called missing.
+	Unread        []container.Key
+	UnreadUnknown bool
+	Problems      []diag.Problem
+	Types         *types.Package
 }
 
 // Project is the result of reading one analysis directory and package pattern.
@@ -73,6 +78,14 @@ type Project struct {
 	Packages []Package
 	Problems []diag.Problem
 	Revision string
+	// Overlay stands in for the generated file of every marked package.
+	Overlay map[string][]byte
+	cleaner *cleaner
+}
+
+// Clean removes this machine's folders from a message of the Go tools.
+func (p *Project) Clean(message string) string {
+	return p.cleaner.clean(message)
 }
 
 // FindModule walks up from dir to the nearest go.mod and returns its folder and
@@ -147,12 +160,14 @@ func Read(module Module, dir, pattern string) (*Project, error) {
 		pattern = "./..."
 	}
 	project := &Project{Module: module, Dir: filepath.Clean(absDir), Pattern: pattern}
+	project.cleaner = newCleaner(module.Root, project.Dir)
 	mapper := pathMapper{root: module.Root}
 
 	overlay, err := discoverOverlay(absDir, pattern, mapper)
 	if err != nil {
 		return nil, err
 	}
+	project.Overlay = overlay
 	cfg := &packages.Config{
 		Dir:     project.Dir,
 		Mode:    packages.NeedName | packages.NeedFiles | packages.NeedCompiledGoFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo | packages.NeedImports | packages.NeedDeps,
@@ -171,7 +186,7 @@ func Read(module Module, dir, pattern string) (*Project, error) {
 
 	anyMarker := false
 	for _, pkg := range loaded {
-		result, hasMarker := readPackage(pkg, project.Dir, mapper)
+		result, hasMarker := readPackage(pkg, project.cleaner, mapper)
 		if hasMarker {
 			anyMarker = true
 		}
@@ -280,7 +295,7 @@ func packagesDir(pkg *packages.Package) string {
 	return ""
 }
 
-func readPackage(pkg *packages.Package, dir string, mapper pathMapper) (Package, bool) {
+func readPackage(pkg *packages.Package, cleaner *cleaner, mapper pathMapper) (Package, bool) {
 	result := Package{
 		ImportPath: pkg.PkgPath,
 		Name:       pkg.Name,
@@ -288,7 +303,7 @@ func readPackage(pkg *packages.Package, dir string, mapper pathMapper) (Package,
 		Types:      pkg.Types,
 	}
 	result.DirRel = mapper.dirRel(result.Dir)
-	result.Problems = append(result.Problems, packageErrors(pkg, mapper)...)
+	result.Problems = append(result.Problems, packageErrors(pkg, cleaner, mapper)...)
 
 	markers := scanPackageMarkers(pkg, mapper)
 	if len(markers) == 0 {
@@ -367,9 +382,18 @@ func readPackage(pkg *packages.Package, dir string, mapper pathMapper) (Package,
 	result.HasList = true
 	result.ListElements = len(list.Elts)
 	result.ListLocation = mapper.location(pkg.Fset, list.Pos())
-	descriptors, problems := parseList(pkg, mapper, list, descriptorType, keyType, result.ImportPath)
-	result.Descriptors = append(result.Descriptors, descriptors...)
-	result.Problems = append(result.Problems, problems...)
+	for _, raw := range list.Elts {
+		descriptor, problems, ok := parseDescriptor(pkg, mapper, raw, descriptorType, keyType, result.ImportPath)
+		result.Problems = append(result.Problems, problems...)
+		switch {
+		case ok:
+			result.Descriptors = append(result.Descriptors, descriptor)
+		case descriptor.Provides.Type != "":
+			result.Unread = append(result.Unread, descriptor.Provides)
+		default:
+			result.UnreadUnknown = true
+		}
+	}
 	return result, true
 }
 
@@ -392,7 +416,7 @@ func containerTypes(pkg *types.Package) (types.Type, types.Type) {
 	return nil, nil
 }
 
-func packageErrors(pkg *packages.Package, mapper pathMapper) []diag.Problem {
+func packageErrors(pkg *packages.Package, cleaner *cleaner, mapper pathMapper) []diag.Problem {
 	problems := make([]diag.Problem, 0, len(pkg.Errors))
 	for _, loadErr := range pkg.Errors {
 		location := mapper.packagesErrorLocation(loadErr.Pos)
@@ -400,7 +424,7 @@ func packageErrors(pkg *packages.Package, mapper pathMapper) []diag.Problem {
 			diag.CodePackageError,
 			location,
 			pkg.PkgPath,
-			loadErr.Msg,
+			cleaner.clean(loadErr.Msg),
 		))
 	}
 	return problems

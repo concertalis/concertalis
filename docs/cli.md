@@ -85,7 +85,12 @@ $ concertalis generate [--format=text|json] [--dir DIR] [--package PATTERN] [--c
 `generate` checks every selected package first. If any package has a problem,
 it writes no file at all. Otherwise it writes a `container_gen.go` for each
 marked list, next to the file declaring it, using a temporary file in the same
-folder and a rename. A file whose bytes would not change is left untouched.
+folder and a rename. All files are prepared before the first one is replaced, so
+a full disk or a locked folder leaves every file as it was. A file that would not
+change is left untouched. Windows line endings do not count as a change.
+
+Packages may use each other's generated types. One `generate` run writes them
+all when `--package` selects all of them.
 
 The generator:
 
@@ -163,7 +168,8 @@ JSON `data` for `validate`:
       "location": {"file": "app/container_gen.go", "line": 1, "column": 1},
       "related": [],
       "suggestions": [],
-      "revision": "…64 hex…"
+      "revision": "…64 hex…",
+      "message": "run concertalis generate"
     }
   ]
 }
@@ -255,8 +261,7 @@ Every JSON response is a `console` envelope:
   "ok": true,
   "exit_code": 0,
   "command": ["concertalis", "validate"],
-  "data": { "schema_version": 1, "kind": "validate", "…": "…" },
-  "diagnostics": []
+  "data": { "schema_version": 1, "kind": "validate", "…": "…" }
 }
 ```
 
@@ -275,7 +280,7 @@ commands the module path and revision. `debug:container`, `validate` and
   "version": "0.2.0",
   "components": [
     {"component": "contracts", "version": "0.1.0"},
-    {"component": "container", "version": "0.2.1"},
+    {"component": "container", "version": "0.3.0"},
     {"component": "config", "version": "0.2.0"},
     {"component": "kernel", "version": "0.2.0"},
     {"component": "console", "version": "0.2.0"},
@@ -294,7 +299,9 @@ tree the parser uses.
 
 Every diagnostic is a `contracts.Diagnostic` with `schema_version: 1.0.0`,
 severity `error`, a stable code, a non-empty symbol, a location and the analysis
-revision. Diagnostics are sorted by file, line, column and code. Related entries
+revision, plus a `message` that says what is wrong. Test for the code: a message
+may change between versions. A diagnostic about a package that could not be
+found has no location. Diagnostics are sorted by file, line, column and code. Related entries
 name a secondary symbol, such as the first declaration of a duplicate provider.
 
 | Code | Cause | Fix |
@@ -310,7 +317,7 @@ name a secondary symbol, such as the first declaration of a duplicate provider.
 | `EMPTY_DESCRIPTOR_LIST` | A marked list has no descriptors | Add at least one descriptor or remove the marker |
 | `INVALID_DESCRIPTOR` | A descriptor fails `container` validation (empty provider/key, unknown lifetime, duplicate requirement) | Fill the required descriptor fields and use a valid lifetime |
 | `DUPLICATE_PROVIDER` | One key is provided by more than one descriptor in a package graph | Keep one provider for the key, or give the key a distinct `Qualifier`; `related` names the first |
-| `MISSING_BINDING` | A descriptor requires a key no descriptor in its package provides | Add a provider for that key or correct `Requires` |
+| `MISSING_BINDING` | A descriptor requires a key no descriptor in its package provides. Not reported when that provider is in the list but was refused for another reason | Add a provider for that key or correct `Requires` |
 | `CYCLE` | Descriptors depend on each other in a cycle | Break the dependency so construction order exists |
 | `SCOPE_LEAK` | A singleton requires a scoped or transient binding | Make the dependent lifetime shorter, or the required binding longer |
 | `CONSTRUCTOR_MISMATCH` | The named constructor is missing, unexported, not a function, variadic, or its parameters/results do not match the descriptor | Make the constructor signature match `Requires` and `Provides`; use `T`, `(T, error)` or `(T, func(), error)` |

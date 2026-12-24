@@ -29,24 +29,24 @@ type generateFile struct {
 
 //nolint:govet // fieldalignment: JSON field order is the wire format
 type validateData struct {
-	SchemaVersion    int                    `json:"schema_version"`
-	Kind             string                 `json:"kind"`
-	Module           string                 `json:"module"`
-	Revision         string                 `json:"revision"`
-	Valid            bool                   `json:"valid"`
-	Diagnostics      []contracts.Diagnostic `json:"diagnostics"`
+	SchemaVersion    int           `json:"schema_version"`
+	Kind             string        `json:"kind"`
+	Module           string        `json:"module"`
+	Revision         string        `json:"revision"`
+	Valid            bool          `json:"valid"`
+	Diagnostics      []diag.Report `json:"diagnostics"`
 	internalProblems []diag.Problem
 }
 
 //nolint:govet // fieldalignment: JSON field order is the wire format
 type generateData struct {
-	SchemaVersion    int                    `json:"schema_version"`
-	Kind             string                 `json:"kind"`
-	Module           string                 `json:"module"`
-	Revision         string                 `json:"revision"`
-	Check            bool                   `json:"check"`
-	Files            []generateFile         `json:"files"`
-	Diagnostics      []contracts.Diagnostic `json:"diagnostics"`
+	SchemaVersion    int            `json:"schema_version"`
+	Kind             string         `json:"kind"`
+	Module           string         `json:"module"`
+	Revision         string         `json:"revision"`
+	Check            bool           `json:"check"`
+	Files            []generateFile `json:"files"`
+	Diagnostics      []diag.Report  `json:"diagnostics"`
 	internalProblems []diag.Problem
 }
 
@@ -61,13 +61,13 @@ type debugService struct {
 
 //nolint:govet // fieldalignment: JSON field order is the wire format
 type debugData struct {
-	SchemaVersion    int                    `json:"schema_version"`
-	Kind             string                 `json:"kind"`
-	Module           string                 `json:"module"`
-	Revision         string                 `json:"revision"`
-	Complete         bool                   `json:"complete"`
-	Services         []debugService         `json:"services"`
-	Diagnostics      []contracts.Diagnostic `json:"diagnostics"`
+	SchemaVersion    int            `json:"schema_version"`
+	Kind             string         `json:"kind"`
+	Module           string         `json:"module"`
+	Revision         string         `json:"revision"`
+	Complete         bool           `json:"complete"`
+	Services         []debugService `json:"services"`
+	Diagnostics      []diag.Report  `json:"diagnostics"`
 	internalProblems []diag.Problem
 }
 
@@ -276,10 +276,10 @@ func readProject(dir, pattern string) (source.Module, *source.Project, error) {
 	return module, project, nil
 }
 
-func diagnosticsFrom(problems []diag.Problem, revision string) []contracts.Diagnostic {
-	out := make([]contracts.Diagnostic, 0, len(problems))
+func reportsFrom(problems []diag.Problem, revision string) []diag.Report {
+	out := make([]diag.Report, 0, len(problems))
 	for _, problem := range problems {
-		out = append(out, problem.Diagnostic(revision))
+		out = append(out, problem.Report(revision))
 	}
 	return out
 }
@@ -288,8 +288,11 @@ func problemsError(project *source.Project, problems []diag.Problem) error {
 	if len(problems) == 0 {
 		return nil
 	}
-	diags := diagnosticsFrom(problems, project.Revision)
-	if err := contracts.Diagnostics(diags).Err(); err != nil {
+	diags := make(contracts.Diagnostics, 0, len(problems))
+	for _, problem := range problems {
+		diags = append(diags, problem.Diagnostic(project.Revision))
+	}
+	if err := diags.Err(); err != nil {
 		return err
 	}
 	return errors.New("command failed")
@@ -303,7 +306,7 @@ func buildValidateData(project *source.Project, result check.Result) validateDat
 		Module:           project.Module.Path,
 		Revision:         project.Revision,
 		Valid:            len(problems) == 0,
-		Diagnostics:      diagnosticsFrom(problems, project.Revision),
+		Diagnostics:      reportsFrom(problems, project.Revision),
 		internalProblems: problems,
 	}
 }
@@ -325,7 +328,7 @@ func buildGenerateData(project *source.Project, result check.Result, checkOnly b
 		Revision:         project.Revision,
 		Check:            checkOnly,
 		Files:            files,
-		Diagnostics:      diagnosticsFrom(result.Problems, project.Revision),
+		Diagnostics:      reportsFrom(result.Problems, project.Revision),
 		internalProblems: result.Problems,
 	}
 }
@@ -353,7 +356,7 @@ func buildDebugData(project *source.Project, result check.Result) debugData {
 		Revision:         project.Revision,
 		Complete:         len(result.Problems) == 0,
 		Services:         services,
-		Diagnostics:      diagnosticsFrom(result.Problems, project.Revision),
+		Diagnostics:      reportsFrom(result.Problems, project.Revision),
 		internalProblems: result.Problems,
 	}
 }

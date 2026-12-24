@@ -3,6 +3,7 @@ package check
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"go/types"
 	"os"
@@ -143,10 +144,8 @@ func Generate(project *source.Project, checkOnly bool) (Result, error) {
 		result.Files = files
 		return result, nil
 	}
-	for _, file := range files {
-		if err := writeIfChanged(file); err != nil {
-			return Result{}, err
-		}
+	if err := writeChanged(files); err != nil {
+		return Result{}, err
 	}
 	result.Files = files
 	return result, nil
@@ -378,6 +377,9 @@ func graphProblems(pkg source.Package, descriptors []container.Descriptor, viola
 			}}
 			problems = append(problems, problem)
 		case container.MissingBinding:
+			if pkg.UnreadUnknown || keyPresent(pkg.Unread, violation.Key) {
+				continue // Its provider is in the list, but was refused.
+			}
 			index := -1
 			for i := range descriptors {
 				if missingUsed[i] {
@@ -550,6 +552,7 @@ func expectedFile(project *source.Project, pkg source.Package) (File, *diag.Prob
 		TypeName: pkg.TypeName,
 		Output:   generatedName,
 		Graph:    graph,
+		Overlay:  project.Overlay,
 	}
 	result, err := gen.Generate(req)
 	if err != nil {
@@ -557,7 +560,7 @@ func expectedFile(project *source.Project, pkg source.Package) (File, *diag.Prob
 			diag.CodeGeneratorError,
 			pkg.ListLocation,
 			pkg.ImportPath,
-			err.Error(),
+			project.Clean(err.Error()),
 		)
 		return File{}, &problem, nil
 	}
@@ -693,7 +696,7 @@ func checkGenerated(file File, packagePath string) ([]diag.Problem, error) {
 			"first line is not the container/gen header",
 		)}, nil
 	}
-	if !bytes.Equal(content, file.source) {
+	if !sameSource(content, file.source) {
 		return []diag.Problem{diag.Error(
 			diag.CodeGeneratedStale,
 			location,
@@ -704,36 +707,52 @@ func checkGenerated(file File, packagePath string) ([]diag.Problem, error) {
 	return nil, nil
 }
 
-func writeIfChanged(file File) error {
-	if content, err := os.ReadFile(file.absPath); err == nil && bytes.Equal(content, file.source) {
-		return nil
-	}
-	dir := filepath.Dir(file.absPath)
-	temp, err := os.CreateTemp(dir, ".container_gen-*.tmp")
-	if err != nil {
-		return err
-	}
-	tempName := temp.Name()
-	cleanup := true
+// sameSource compares generated files. Git may check a file out with Windows
+// line endings, which does not make it old.
+func sameSource(a, b []byte) bool {
+	return bytes.Equal(bytes.ReplaceAll(a, []byte("\r\n"), []byte("\n")), b)
+}
+
+// writeChanged replaces the files whose content would change. It prepares every
+// new file before it replaces the first one, so a full disk or a locked folder
+// leaves all files as they were.
+func writeChanged(files []File) (err error) {
+	type staged struct{ temp, target string }
+	var ready []staged
 	defer func() {
-		if cleanup {
-			_ = os.Remove(tempName)
+		for _, file := range ready {
+			err = errors.Join(err, os.Remove(file.temp))
 		}
 	}()
-	if _, err := temp.Write(file.source); err != nil {
-		_ = temp.Close()
-		return err
+	for _, file := range files {
+		if content, readErr := os.ReadFile(file.absPath); readErr == nil && sameSource(content, file.source) {
+			continue
+		}
+		temp, stageErr := stage(file)
+		if stageErr != nil {
+			return stageErr
+		}
+		ready = append(ready, staged{temp: temp, target: file.absPath})
 	}
-	if err := temp.Chmod(0o644); err != nil {
-		_ = temp.Close()
-		return err
+	for len(ready) > 0 {
+		if err := os.Rename(ready[0].temp, ready[0].target); err != nil {
+			return err
+		}
+		ready = ready[1:]
 	}
-	if err := temp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tempName, file.absPath); err != nil {
-		return err
-	}
-	cleanup = false
 	return nil
+}
+
+// stage writes the file's new content next to it and returns its name.
+func stage(file File) (string, error) {
+	temp, err := os.CreateTemp(filepath.Dir(file.absPath), ".container_gen-*.tmp")
+	if err != nil {
+		return "", err
+	}
+	_, err = temp.Write(file.source)
+	err = errors.Join(err, temp.Chmod(0o644), temp.Close())
+	if err != nil {
+		return "", errors.Join(err, os.Remove(temp.Name()))
+	}
+	return temp.Name(), nil
 }

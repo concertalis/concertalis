@@ -74,8 +74,7 @@ func Registry() (*contracts.CodeRegistry, error) {
 }
 
 // Problem is one diagnostic before it is projected onto contracts.Diagnostic.
-// Detail is kept for readable text output; contracts.Diagnostic has no message
-// field.
+// contracts.Diagnostic has no message field, so Report adds Detail.
 //
 //nolint:govet // fieldalignment: fields are grouped by meaning for the CLI
 type Problem struct {
@@ -123,6 +122,18 @@ func (p Problem) Diagnostic(revision string) contracts.Diagnostic {
 		Suggestions:   suggestions,
 		Revision:      contracts.Revision(revision),
 	}
+}
+
+// Report is one diagnostic in JSON: the shared diagnostic and a message for the
+// reader. The message may change between versions; the code does not.
+type Report struct {
+	contracts.Diagnostic
+	Message string `json:"message"`
+}
+
+// Report projects the problem onto its JSON form.
+func (p Problem) Report(revision string) Report {
+	return Report{Diagnostic: p.Diagnostic(revision), Message: p.Detail}
 }
 
 // Sort orders problems by file, line, column and code, with symbol and detail

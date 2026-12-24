@@ -99,7 +99,7 @@ func TestPinnedVersions(t *testing.T) {
 
 	want := map[string]string{
 		"contracts":    "0.1.0",
-		"container":    "0.2.1",
+		"container":    "0.3.0",
 		"config":       "0.2.0",
 		"kernel":       "0.2.0",
 		"console":      "0.2.0",

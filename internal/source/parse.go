@@ -21,19 +21,6 @@ func unparen(expr ast.Expr) ast.Expr {
 	}
 }
 
-func parseList(pkg *packages.Package, mapper pathMapper, list *ast.CompositeLit, descriptorType, keyType types.Type, importPath string) ([]Descriptor, []diag.Problem) {
-	var descriptors []Descriptor
-	var problems []diag.Problem
-	for _, raw := range list.Elts {
-		descriptor, probs, ok := parseDescriptor(pkg, mapper, raw, descriptorType, keyType, importPath)
-		problems = append(problems, probs...)
-		if ok {
-			descriptors = append(descriptors, descriptor)
-		}
-	}
-	return descriptors, problems
-}
-
 func parseDescriptor(pkg *packages.Package, mapper pathMapper, expr ast.Expr, descriptorType, keyType types.Type, importPath string) (Descriptor, []diag.Problem, bool) {
 	location := mapper.location(pkg.Fset, expr.Pos())
 	descriptor := Descriptor{Package: importPath, Location: location}

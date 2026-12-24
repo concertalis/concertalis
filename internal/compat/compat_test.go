@@ -135,7 +135,7 @@ func checkGoMod(t *testing.T, requires []requireLine, replaces []replaceLine, pi
 			continue
 		}
 		if release.Component == "container" && containerReplaced &&
-			release.Version == "0.2.1" && version == "v0.2.0" {
+			release.Version == "0.3.0" && version == "v0.2.0" {
 			continue
 		}
 		t.Errorf("%s: Pinned says %s but go.mod requires %s", release.Component, want, version)
