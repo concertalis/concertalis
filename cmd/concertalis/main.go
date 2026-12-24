@@ -1,7 +1,16 @@
 package main
 
-import "fmt"
+import (
+	"context"
+	"os"
+	"os/signal"
+
+	"github.com/concertalis/concertalis/internal/commands"
+)
 
 func main() {
-	fmt.Println("concertalis")
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	code := commands.Run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
 }

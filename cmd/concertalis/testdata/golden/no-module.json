@@ -1,0 +1,1 @@
+{"schema_version":1,"ok":false,"exit_code":2,"command":["concertalis","validate"],"error":"dir \".\": no go.mod found"}

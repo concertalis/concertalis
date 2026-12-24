@@ -46,16 +46,19 @@ func parseDescriptor(pkg *packages.Package, mapper pathMapper, expr ast.Expr, de
 	cl, ok := unparen(expr).(*ast.CompositeLit)
 	if !ok {
 		fail(diag.CodeInvalidLiteral, expr, "descriptor must be a container.Descriptor literal")
+		fillSymbols(problems, descriptor, importPath)
 		return descriptor, problems, false
 	}
 	typ := pkg.TypesInfo.TypeOf(cl)
 	if typ == nil || !types.Identical(typ, descriptorType) {
 		fail(diag.CodeInvalidLiteral, cl, "descriptor must be a container.Descriptor literal")
+		fillSymbols(problems, descriptor, importPath)
 		return descriptor, problems, false
 	}
 	for _, raw := range cl.Elts {
 		if _, named := raw.(*ast.KeyValueExpr); !named {
 			fail(diag.CodeUnnamedField, raw, "descriptor fields must be named")
+			fillSymbols(problems, descriptor, importPath)
 			return descriptor, problems, false
 		}
 	}
@@ -105,13 +108,17 @@ func parseDescriptor(pkg *packages.Package, mapper pathMapper, expr ast.Expr, de
 			descriptor.Lifetime = value
 		}
 	}
+	fillSymbols(problems, descriptor, importPath)
+	return descriptor, problems, okAll
+}
+
+func fillSymbols(problems []diag.Problem, descriptor Descriptor, importPath string) {
 	symbol := descriptorSymbol(descriptor, importPath)
 	for i := range problems {
 		if problems[i].Symbol == "" {
 			problems[i].Symbol = symbol
 		}
 	}
-	return descriptor, problems, okAll
 }
 
 func parseKeySlice(pkg *packages.Package, mapper pathMapper, expr ast.Expr, keyType types.Type) ([]container.Key, []diag.Problem, bool) {

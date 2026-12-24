@@ -1,0 +1,1 @@
+{"schema_version":1,"ok":false,"exit_code":2,"command":["concertalis","validate"],"problems":[{"kind":"unknown flag","subject":"bogus","detail":"not declared by validate"}]}

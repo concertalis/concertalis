@@ -1,0 +1,1 @@
+{"schema_version":1,"ok":true,"exit_code":0,"command":["concertalis","validate"],"data":{"schema_version":1,"kind":"validate","module":"example.com/fixture","revision":"56bf4b1770300817dd2d87e89f7878f1091753cd82ee696ce5cf0446781ff9d8","valid":true,"diagnostics":[]}}
