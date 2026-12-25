@@ -588,3 +588,46 @@ var services = []container.Descriptor{
 		t.Errorf("location = %+v", problem.Location)
 	}
 }
+
+func TestSamePackageAccessorCallLoads(t *testing.T) {
+	t.Parallel()
+
+	app := `package app
+
+import (
+	"example.com/reader/dep"
+	"github.com/concertalis/container"
+)
+
+func NewRepo() *dep.Repo { return &dep.Repo{} }
+
+func Use() (*dep.Repo, error) {
+	return NewApp().Repo()
+}
+
+//concertalis:container App
+var services = []container.Descriptor{
+	{Provider: "NewRepo", Provides: container.Key{Type: "*dep.Repo"}, Lifetime: container.Singleton, Accessor: "Repo"},
+}
+`
+	dir := fixture(t, map[string]string{
+		"dep/dep.go": "package dep\n\ntype Repo struct{}\n",
+		"app/app.go": app,
+	})
+	project := readProject(t, dir, nil)
+	if len(project.Problems) != 0 {
+		t.Fatalf("problems = %+v", project.Problems)
+	}
+	var appPackage *Package
+	for i := range project.Packages {
+		if project.Packages[i].ImportPath == "example.com/reader/app" {
+			appPackage = &project.Packages[i]
+		}
+	}
+	if appPackage == nil || !appPackage.HasList || len(appPackage.Descriptors) != 1 {
+		t.Fatalf("packages = %+v", project.Packages)
+	}
+	if appPackage.Descriptors[0].Accessor != "Repo" {
+		t.Fatalf("accessor = %q", appPackage.Descriptors[0].Accessor)
+	}
+}

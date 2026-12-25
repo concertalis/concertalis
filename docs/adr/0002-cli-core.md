@@ -449,3 +449,20 @@ $ xdrun ci
   runs the v0.4.0-generated wiring for a plain graph and for cleanup
   constructors, so `generate` does not refuse it for its `container` version
   alone. Accessors require the v0.4.0 descriptor field.
+- While loading, the CLI replaces the generated file of every marked package
+  with stand-in declarations for the generated type, `NewType`, `Start`, `Stop`,
+  `Runtime` and, when the package declares valid non-colliding accessors, one
+  method per accessor returning `(T, error)`, where `T` is the constructor's
+  return type. The first load reads the descriptors even if package errors from
+  missing accessor methods are present. If any package declares an accessor that
+  can be stubbed, the CLI loads once more with the accessor-aware stand-ins and
+  takes every package result and diagnostic from that second load only; as a
+  result an error caused by an accessor call disappears and every unrelated
+  error keeps its code, position and order and is reported once. Invalid,
+  duplicate and colliding accessors are not added to the stand-ins, so their
+  descriptor diagnostic is reported; stand-in methods are not treated as
+  application methods for `ACCESSOR_COLLISION`. A project without accessors is
+  loaded once, as before, with no extra load. Loading accepts a call to an
+  accessor in the same package as its marked list; `container/gen` v0.4.0 still
+  refuses that call during generation, which is a container limitation rather
+  than a CLI reading limitation.

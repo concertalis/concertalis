@@ -261,6 +261,307 @@ var services = []container.Descriptor{
 	})
 }
 
+const accessorCallMain = `package main
+
+import (
+	"context"
+	"fmt"
+
+	"example.com/fixture/app"
+)
+
+func main() {
+	instance := app.NewApp()
+	if err := instance.Start(context.Background()); err != nil {
+		panic(err)
+	}
+	repo, err := instance.Repo()
+	if err != nil || repo == nil {
+		panic("repo")
+	}
+	service, err := instance.Service()
+	if err != nil || service == nil || service.Repo != repo {
+		panic("service")
+	}
+	fmt.Println("accessor ok")
+	if err := instance.Stop(context.Background()); err != nil {
+		panic(err)
+	}
+}
+`
+
+func accessorCallerFiles() map[string]string {
+	return map[string]string{
+		"dep/dep.go":  "package dep\n\ntype Repo struct{}\n",
+		"app/app.go":  accessorApp,
+		"cmd/main.go": accessorCallMain,
+	}
+}
+
+func TestBinaryAccessorCalledFromAnotherPackage(t *testing.T) {
+	dir := newFixture(t, accessorCallerFiles())
+
+	out, stderr, code := runBinary(t, dir, "generate", "--format=json")
+	if code != 0 || stderr != "" {
+		t.Fatalf("generate with caller: exit %d stderr %q\n%s", code, stderr, out)
+	}
+	if _, checkErr, checkCode := runBinary(t, dir, "generate", "--check", "--format=json"); checkCode != 0 || checkErr != "" {
+		t.Fatalf("generate --check with caller: exit %d stderr %q", checkCode, checkErr)
+	}
+	validateOut, stderr, code := runBinary(t, dir, "validate", "--format=json")
+	if code != 0 || stderr != "" {
+		t.Fatalf("validate with caller: exit %d stderr %q\n%s", code, stderr, validateOut)
+	}
+	validateData := decodeData[validatePayload](t, parseEnvelope(t, validateOut))
+	if !validateData.Valid || len(validateData.Diagnostics) != 0 {
+		t.Fatalf("validate with caller = %+v", validateData)
+	}
+	debugOut, stderr, code := runBinary(t, dir, "debug:container", "--format=json")
+	if code != 0 || stderr != "" {
+		t.Fatalf("debug:container with caller: exit %d stderr %q\n%s", code, stderr, debugOut)
+	}
+	debugData := decodeData[debugPayload](t, parseEnvelope(t, debugOut))
+	if !debugData.Complete || len(debugData.Services) != 2 || debugData.Services[0].Accessor != "Service" {
+		t.Fatalf("debug:container with caller = %+v", debugData)
+	}
+	runGo(t, dir, "build", "./...")
+	if output := runGo(t, dir, "run", "./cmd"); output != "accessor ok\n" {
+		t.Fatalf("running caller = %q", output)
+	}
+}
+
+func TestBinaryAccessorAddedWithFirstCallToExistingGeneratedFile(t *testing.T) {
+	dir := newFixture(t, goodFiles())
+	if out, stderr, code := runBinary(t, dir, "generate", "--format=json"); code != 0 || stderr != "" {
+		t.Fatalf("initial generate: exit %d stderr %q\n%s", code, stderr, out)
+	}
+
+	writeFile(t, filepath.Join(dir, "app", "app.go"), accessorApp)
+	writeFile(t, filepath.Join(dir, "cmd", "main.go"), accessorCallMain)
+
+	validateOut, stderr, code := runBinary(t, dir, "validate", "--format=json")
+	if code != 1 || stderr != "" {
+		t.Fatalf("validate after edit: exit %d stderr %q\n%s", code, stderr, validateOut)
+	}
+	validateData := decodeData[validatePayload](t, parseEnvelope(t, validateOut))
+	if len(validateData.Diagnostics) != 1 || validateData.Diagnostics[0].Code != "GENERATED_STALE" {
+		t.Fatalf("validate after edit = %+v", validateData)
+	}
+	checkOut, _, code := runBinary(t, dir, "generate", "--check", "--format=json")
+	if code != 1 {
+		t.Fatalf("generate --check after edit: exit %d\n%s", code, checkOut)
+	}
+	checkData := decodeData[generatePayload](t, parseEnvelope(t, checkOut))
+	if len(checkData.Files) != 0 || len(checkData.Diagnostics) != 1 || checkData.Diagnostics[0].Code != "GENERATED_STALE" {
+		t.Fatalf("generate --check after edit = %+v", checkData)
+	}
+	if out, stderr, code := runBinary(t, dir, "generate", "--format=json"); code != 0 || stderr != "" {
+		t.Fatalf("generate after edit: exit %d stderr %q\n%s", code, stderr, out)
+	}
+	if _, stderr, code := runBinary(t, dir, "validate", "--format=json"); code != 0 || stderr != "" {
+		t.Fatalf("validate after repair: exit %d stderr %q", code, stderr)
+	}
+	if _, stderr, code := runBinary(t, dir, "generate", "--check", "--format=json"); code != 0 || stderr != "" {
+		t.Fatalf("generate --check after repair: exit %d stderr %q", code, stderr)
+	}
+	if output := runGo(t, dir, "run", "./cmd"); output != "accessor ok\n" {
+		t.Fatalf("running caller after repair = %q", output)
+	}
+}
+
+func TestBinaryTwoMarkedPackagesAccessorUse(t *testing.T) {
+	appA := `package a
+
+import (
+	"example.com/fixture/dep"
+	"github.com/concertalis/container"
+)
+
+func NewBus() *dep.Bus { return &dep.Bus{} }
+
+//concertalis:container App
+var services = []container.Descriptor{
+	{Provider: "NewBus", Provides: container.Key{Type: "*dep.Bus"}, Lifetime: container.Singleton, Accessor: "Bus"},
+}
+`
+	appB := `package b
+
+import (
+	"example.com/fixture/a"
+	"github.com/concertalis/container"
+)
+
+type Thing struct{}
+
+func NewThing() *Thing { return &Thing{} }
+
+func Use(instance *a.App) error {
+	_, err := instance.Bus()
+	return err
+}
+
+//concertalis:container Box
+var services = []container.Descriptor{
+	{Provider: "NewThing", Provides: container.Key{Type: "*b.Thing"}, Lifetime: container.Singleton},
+}
+`
+	main := `package main
+
+import (
+	"context"
+	"fmt"
+
+	"example.com/fixture/a"
+	"example.com/fixture/b"
+)
+
+func main() {
+	instance := a.NewApp()
+	if err := instance.Start(context.Background()); err != nil {
+		panic(err)
+	}
+	if err := b.Use(instance); err != nil {
+		panic(err)
+	}
+	bus, err := instance.Bus()
+	if err != nil || bus == nil {
+		panic("bus")
+	}
+	box := b.NewBox()
+	if err := box.Start(context.Background()); err != nil {
+		panic(err)
+	}
+	fmt.Println("two marked packages")
+	if err := box.Stop(context.Background()); err != nil {
+		panic(err)
+	}
+	if err := instance.Stop(context.Background()); err != nil {
+		panic(err)
+	}
+}
+`
+	dir := newFixture(t, map[string]string{
+		"dep/dep.go":  "package dep\n\ntype Bus struct{}\n",
+		"a/a.go":      appA,
+		"b/b.go":      appB,
+		"cmd/main.go": main,
+	})
+	if out, stderr, code := runBinary(t, dir, "generate", "--format=json"); code != 0 || stderr != "" {
+		t.Fatalf("generate two marked packages: exit %d stderr %q\n%s", code, stderr, out)
+	}
+	if _, stderr, code := runBinary(t, dir, "validate", "--format=json"); code != 0 || stderr != "" {
+		t.Fatalf("validate two marked packages: exit %d stderr %q", code, stderr)
+	}
+	if _, stderr, code := runBinary(t, dir, "generate", "--check", "--format=json"); code != 0 || stderr != "" {
+		t.Fatalf("generate --check two marked packages: exit %d stderr %q", code, stderr)
+	}
+	runGo(t, dir, "build", "./...")
+	if output := runGo(t, dir, "run", "./cmd"); output != "two marked packages\n" {
+		t.Fatalf("running two marked packages = %q", output)
+	}
+}
+
+func TestBinaryRenamedAccessorLeavesCallError(t *testing.T) {
+	dir := newFixture(t, accessorCallerFiles())
+	if out, stderr, code := runBinary(t, dir, "generate", "--format=json"); code != 0 || stderr != "" {
+		t.Fatalf("generate before rename: exit %d stderr %q\n%s", code, stderr, out)
+	}
+	renamed := strings.Replace(accessorApp, `Accessor: "Repo"`, `Accessor: "Repository"`, 1)
+	if renamed == accessorApp {
+		t.Fatal("fixture did not contain the Repo accessor")
+	}
+	writeFile(t, filepath.Join(dir, "app", "app.go"), renamed)
+	line, column := locate(t, accessorCallMain, "instance.Repo()", 0)
+
+	for _, command := range []string{"validate", "generate"} {
+		out, stderr, code := runBinary(t, dir, command, "--format=json")
+		if code != 1 || stderr != "" {
+			t.Fatalf("%s after rename: exit %d stderr %q\n%s", command, code, stderr, out)
+		}
+		var diagnostics []contracts.Diagnostic
+		if command == "validate" {
+			diagnostics = decodeData[validatePayload](t, parseEnvelope(t, out)).Diagnostics
+		} else {
+			diagnostics = decodeData[generatePayload](t, parseEnvelope(t, out)).Diagnostics
+		}
+		var found *contracts.Diagnostic
+		for i := range diagnostics {
+			if diagnostics[i].Code == "PACKAGE_ERROR" {
+				found = &diagnostics[i]
+				break
+			}
+		}
+		if found == nil {
+			t.Fatalf("%s diagnostics do not include PACKAGE_ERROR: %+v", command, diagnostics)
+		}
+		// The compiler points at Repo, the selector after the dot.
+		location := found.Location
+		if location.File != "cmd/main.go" || location.Line != line || location.Column < column || location.Column > column+uint32(len("instance.")) {
+			t.Fatalf("%s PACKAGE_ERROR location = %+v, want cmd/main.go:%d near %d", command, location, line, column)
+		}
+	}
+}
+
+const wrongResultMain = `package main
+
+import (
+	"context"
+
+	"example.com/fixture/app"
+)
+
+func use() error {
+	instance := app.NewApp()
+	if err := instance.Start(context.Background()); err != nil {
+		return err
+	}
+	repo, err := instance.Repo()
+	if err != nil {
+		return err
+	}
+	var wrong int = repo
+	_ = wrong
+	return nil
+}
+
+func main() {
+	_ = use()
+}
+`
+
+func TestBinaryWrongAccessorResultUseIsPackageError(t *testing.T) {
+	dir := newFixture(t, map[string]string{
+		"dep/dep.go":  "package dep\n\ntype Repo struct{}\n",
+		"app/app.go":  accessorApp,
+		"cmd/main.go": wrongResultMain,
+	})
+	line, column := locate(t, wrongResultMain, "repo", 1)
+	for _, command := range []string{"validate", "generate"} {
+		out, stderr, code := runBinary(t, dir, command, "--format=json")
+		if code != 1 || stderr != "" {
+			t.Fatalf("%s with wrong result use: exit %d stderr %q\n%s", command, code, stderr, out)
+		}
+		diagnostics := decodeData[messagePayloadData](t, parseEnvelope(t, out)).Diagnostics
+		var found *messageDiagnostic
+		for i := range diagnostics {
+			if diagnostics[i].Code == "PACKAGE_ERROR" {
+				found = &diagnostics[i]
+				break
+			}
+		}
+		if found == nil {
+			t.Fatalf("%s diagnostics do not include PACKAGE_ERROR: %+v", command, diagnostics)
+		}
+		location := found.Location
+		if location.File != "cmd/main.go" || location.Line != line || location.Column != column {
+			t.Fatalf("%s PACKAGE_ERROR location = %+v, want cmd/main.go:%d:%d", command, location, line, column)
+		}
+		if !strings.Contains(found.Message, "*dep.Repo") {
+			t.Fatalf("%s PACKAGE_ERROR message = %q, want the real accessor result type", command, found.Message)
+		}
+	}
+}
+
 func TestBinaryDebugContainerShowsAccessor(t *testing.T) {
 	dir := newFixture(t, accessorFiles())
 	debugJSON, stderr, code := runBinary(t, dir, "debug:container", "--format=json")

@@ -49,6 +49,12 @@ func accessorProblems(pkg source.Package, descriptors []container.Descriptor) []
 		if obj := pkg.Types.Scope().Lookup(pkg.TypeName); obj != nil {
 			if named, ok := types.Unalias(obj.Type()).(*types.Named); ok {
 				for method := range types.NewMethodSet(types.NewPointer(named)).Methods() {
+					if pkg.Fset != nil {
+						pos := pkg.Fset.Position(method.Obj().Pos())
+						if filepath.Base(pos.Filename) == generatedName {
+							continue
+						}
+					}
 					declared[method.Obj().Name()] = true
 				}
 			}

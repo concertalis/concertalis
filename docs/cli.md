@@ -83,6 +83,11 @@ The CLI uses `go/packages` and Go's own settings to read the module. `go list`
 may download missing modules according to those settings; the CLI itself makes
 no network request.
 
+The existing `container_gen.go` of a marked package is ignored while loading:
+the CLI substitutes a stand-in file for it, including the declared accessor
+methods with their real result types, so another package—or the same package—can
+call an accessor before the file is generated or after it becomes stale.
+
 ## Generate
 
 ```console
@@ -145,7 +150,13 @@ line, column and code. It checks:
 
 1. markers, literals and constants;
 2. package compile errors (real errors; errors caused only by a missing or old
-   generated file are hidden by an overlay so they cannot hide the real message);
+   generated file are hidden by an overlay so they cannot hide the real message).
+   While loading, every marked package's generated file is replaced by stand-in
+   declarations for the generated type, `NewType`, `Start`, `Stop`, `Runtime` and
+   each declared accessor with its real `(T, error)` result type. The descriptors
+   are read first; if any package declares a valid accessor, one more load uses
+   the accessor-aware stand-ins and its diagnostics replace the first load's.
+   A project without accessors is loaded only once;
 3. each package's service graph with `container.Validate` (`INVALID_DESCRIPTOR`,
    `DUPLICATE_PROVIDER`, `MISSING_BINDING`, `CYCLE`, `SCOPE_LEAK`);
 4. each descriptor's constructor (`CONSTRUCTOR_MISMATCH`), lifetime

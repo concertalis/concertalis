@@ -27,6 +27,16 @@ to [Semantic Versioning](https://semver.org/).
 - `validate` and `generate` report invalid, duplicate and colliding accessors
   at the descriptor at fault and write no file.
 
+### Fixed
+
+- `validate`, `generate` and `debug:container` no longer report `PACKAGE_ERROR`
+  for code in another package (or the same package) that calls a declared
+  accessor before `container_gen.go` is generated or while it is stale. While
+  loading, the generated file is replaced by a stand-in that declares the
+  accessors with their real `(T, error)` result types; when accessors exist the
+  CLI loads once more with that stand-in, and projects without accessors keep
+  loading with no extra load.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

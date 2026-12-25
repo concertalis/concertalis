@@ -10,6 +10,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -66,6 +67,7 @@ type Package struct {
 	Unread        []container.Key
 	UnreadUnknown bool
 	Problems      []diag.Problem
+	Fset          *token.FileSet
 	Types         *types.Package
 }
 
@@ -169,36 +171,18 @@ func Read(module Module, dir, pattern string) (*Project, error) {
 		return nil, err
 	}
 	project.Overlay = overlay
-	cfg := &packages.Config{
-		Dir:     project.Dir,
-		Mode:    packages.NeedName | packages.NeedFiles | packages.NeedCompiledGoFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo | packages.NeedImports | packages.NeedDeps,
-		Overlay: overlay,
-	}
-	loaded, err := packages.Load(cfg, pattern)
+	loadedPackages, anyMarker, err := loadProject(project, overlay, mapper)
 	if err != nil {
-		return nil, fmt.Errorf("load %s: %w", pattern, err)
+		return nil, err
 	}
-	sort.SliceStable(loaded, func(i, j int) bool {
-		if loaded[i].PkgPath != loaded[j].PkgPath {
-			return loaded[i].PkgPath < loaded[j].PkgPath
+	if withAccessors := accessorOverlay(overlay, loadedPackages); withAccessors != nil {
+		project.Overlay = withAccessors
+		loadedPackages, anyMarker, err = loadProject(project, withAccessors, mapper)
+		if err != nil {
+			return nil, err
 		}
-		return packagesDir(loaded[i]) < packagesDir(loaded[j])
-	})
-
-	anyMarker := false
-	for _, pkg := range loaded {
-		result, hasMarker := readPackage(pkg, project.cleaner, mapper)
-		if hasMarker {
-			anyMarker = true
-		}
-		project.Packages = append(project.Packages, result)
 	}
-	sort.SliceStable(project.Packages, func(i, j int) bool {
-		if project.Packages[i].ImportPath != project.Packages[j].ImportPath {
-			return project.Packages[i].ImportPath < project.Packages[j].ImportPath
-		}
-		return project.Packages[i].DirRel < project.Packages[j].DirRel
-	})
+	project.Packages = loadedPackages
 	if !anyMarker {
 		project.Problems = append(project.Problems, diag.Error(
 			diag.CodeNoMarkedList,
@@ -215,6 +199,40 @@ func Read(module Module, dir, pattern string) (*Project, error) {
 	project.Problems = diag.Dedupe(project.Problems)
 	project.Revision = revision(project.Module, project.Packages)
 	return project, nil
+}
+
+func loadProject(project *Project, overlay map[string][]byte, mapper pathMapper) ([]Package, bool, error) {
+	cfg := &packages.Config{
+		Dir:     project.Dir,
+		Mode:    packages.NeedName | packages.NeedFiles | packages.NeedCompiledGoFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo | packages.NeedImports | packages.NeedDeps,
+		Overlay: overlay,
+	}
+	loaded, err := packages.Load(cfg, project.Pattern)
+	if err != nil {
+		return nil, false, fmt.Errorf("load %s: %w", project.Pattern, err)
+	}
+	sort.SliceStable(loaded, func(i, j int) bool {
+		if loaded[i].PkgPath != loaded[j].PkgPath {
+			return loaded[i].PkgPath < loaded[j].PkgPath
+		}
+		return packagesDir(loaded[i]) < packagesDir(loaded[j])
+	})
+	var resultPackages []Package
+	anyMarker := false
+	for _, pkg := range loaded {
+		result, hasMarker := readPackage(pkg, project.cleaner, mapper)
+		if hasMarker {
+			anyMarker = true
+		}
+		resultPackages = append(resultPackages, result)
+	}
+	sort.SliceStable(resultPackages, func(i, j int) bool {
+		if resultPackages[i].ImportPath != resultPackages[j].ImportPath {
+			return resultPackages[i].ImportPath < resultPackages[j].ImportPath
+		}
+		return resultPackages[i].DirRel < resultPackages[j].DirRel
+	})
+	return resultPackages, anyMarker, nil
 }
 
 func discoverOverlay(dir, pattern string, mapper pathMapper) (map[string][]byte, error) {
@@ -274,6 +292,257 @@ func (*%s) Runtime() *container.Runtime { return nil }
 `, pkgName, typeName, typeName, typeName, typeName, typeName, typeName, typeName))
 }
 
+type stubAccessor struct {
+	result types.Type
+	name   string
+}
+
+// accessorOverlay replaces the generated-file stub of every marked package
+// that declares valid, non-colliding accessors with one that also declares the
+// accessor methods with their real result types. A project without such
+// accessors returns nil and is loaded only once.
+func accessorOverlay(base map[string][]byte, packages []Package) map[string][]byte {
+	var enhanced map[string][]byte
+	for i := range packages {
+		pkg := &packages[i]
+		if !pkg.HasList || pkg.TypeName == "" || pkg.Types == nil || pkg.Dir == "" {
+			continue
+		}
+		methods := stubAccessors(pkg)
+		if len(methods) == 0 {
+			continue
+		}
+		outputPath := filepath.Join(pkg.Dir, outputName)
+		if abs, absErr := filepath.Abs(outputPath); absErr == nil {
+			outputPath = abs
+		}
+		outputPath = filepath.Clean(outputPath)
+		if _, exists := base[outputPath]; !exists {
+			continue
+		}
+		content := packageStubWithAccessors(pkg.Name, pkg.TypeName, pkg.ImportPath, methods)
+		if enhanced == nil {
+			enhanced = make(map[string][]byte, len(base))
+			maps.Copy(enhanced, base)
+		}
+		enhanced[outputPath] = content
+	}
+	return enhanced
+}
+
+func stubAccessors(pkg *Package) []stubAccessor {
+	declared := map[string]bool{
+		"Start":   true,
+		"Stop":    true,
+		"Runtime": true,
+	}
+	if pkg.Types != nil && pkg.Types.Scope() != nil {
+		if obj := pkg.Types.Scope().Lookup(pkg.TypeName); obj != nil {
+			if named, ok := types.Unalias(obj.Type()).(*types.Named); ok {
+				for method := range types.NewMethodSet(types.NewPointer(named)).Methods() {
+					if pkg.Fset != nil {
+						pos := pkg.Fset.Position(method.Obj().Pos())
+						if filepath.Base(pos.Filename) == outputName {
+							continue
+						}
+					}
+					declared[method.Obj().Name()] = true
+				}
+			}
+		}
+	}
+	seen := make(map[string]bool)
+	var methods []stubAccessor
+	for _, descriptor := range pkg.Descriptors {
+		accessor := descriptor.Accessor
+		if accessor == "" || declared[accessor] || seen[accessor] {
+			continue
+		}
+		value := container.Descriptor{
+			Provider: descriptor.Provider,
+			Accessor: descriptor.Accessor,
+			Provides: descriptor.Provides,
+			Requires: descriptor.Requires,
+			Lifetime: descriptor.Lifetime,
+		}
+		if value.Validate() != nil {
+			continue
+		}
+		result, ok := constructorResult(pkg.Types, value)
+		if !ok {
+			continue
+		}
+		methods = append(methods, stubAccessor{name: accessor, result: result})
+		seen[accessor] = true
+	}
+	return methods
+}
+
+func constructorResult(pkg *types.Package, descriptor container.Descriptor) (types.Type, bool) {
+	if pkg == nil || pkg.Scope() == nil {
+		return nil, false
+	}
+	obj := pkg.Scope().Lookup(descriptor.Provider)
+	if obj == nil || !obj.Exported() {
+		return nil, false
+	}
+	fn, ok := obj.(*types.Func)
+	if !ok {
+		return nil, false
+	}
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok || sig.Variadic() {
+		return nil, false
+	}
+	params := sig.Params()
+	if params.Len() != len(descriptor.Requires) {
+		return nil, false
+	}
+	for i := 0; i < params.Len(); i++ {
+		if canonicalType(params.At(i).Type()) != descriptor.Requires[i].String() {
+			return nil, false
+		}
+	}
+	value, ok := constructorValue(sig.Results())
+	if !ok {
+		return nil, false
+	}
+	if canonicalType(value) != descriptor.Provides.Type {
+		return nil, false
+	}
+	return value, true
+}
+
+func constructorValue(results *types.Tuple) (types.Type, bool) {
+	errorType := types.Universe.Lookup("error").Type()
+	switch results.Len() {
+	case 1:
+		return results.At(0).Type(), true
+	case 2:
+		if !types.Identical(results.At(1).Type(), errorType) {
+			return nil, false
+		}
+		return results.At(0).Type(), true
+	case 3:
+		sig, ok := results.At(1).Type().(*types.Signature)
+		if !ok || sig.Variadic() || sig.Params().Len() != 0 {
+			return nil, false
+		}
+		switch sig.Results().Len() {
+		case 0:
+		case 1:
+			if !types.Identical(sig.Results().At(0).Type(), errorType) {
+				return nil, false
+			}
+		default:
+			return nil, false
+		}
+		if !types.Identical(results.At(2).Type(), errorType) {
+			return nil, false
+		}
+		return results.At(0).Type(), true
+	default:
+		return nil, false
+	}
+}
+
+func canonicalType(t types.Type) string {
+	return types.TypeString(t, func(pkg *types.Package) string {
+		if pkg == nil {
+			return ""
+		}
+		return pkg.Name()
+	})
+}
+
+type stubImports struct {
+	byPath map[string]string
+	byName map[string]string
+	local  string
+}
+
+func newStubImports(local string) *stubImports {
+	im := &stubImports{
+		local:  local,
+		byPath: make(map[string]string),
+		byName: make(map[string]string),
+	}
+	im.add("context", "context")
+	im.add("github.com/concertalis/container", "container")
+	return im
+}
+
+func (im *stubImports) add(path, alias string) {
+	im.byPath[path] = alias
+	im.byName[alias] = path
+}
+
+func (im *stubImports) qualifier(pkg *types.Package) string {
+	if pkg == nil || pkg.Path() == im.local {
+		return ""
+	}
+	if alias, ok := im.byPath[pkg.Path()]; ok {
+		return alias
+	}
+	name := pkg.Name()
+	if _, used := im.byName[name]; used {
+		base := name + "gen"
+		name = base
+		for i := 2; ; i++ {
+			if _, taken := im.byName[name]; !taken {
+				break
+			}
+			name = fmt.Sprintf("%s%d", base, i)
+		}
+	}
+	im.byPath[pkg.Path()] = name
+	im.byName[name] = pkg.Path()
+	return name
+}
+
+func packageStubWithAccessors(pkgName, typeName, localPath string, methods []stubAccessor) []byte {
+	im := newStubImports(localPath)
+	type renderedAccessor struct {
+		name   string
+		result string
+	}
+	rendered := make([]renderedAccessor, len(methods))
+	for i, method := range methods {
+		rendered[i] = renderedAccessor{
+			name:   method.name,
+			result: types.TypeString(method.result, im.qualifier),
+		}
+	}
+	contextAlias := im.byPath["context"]
+	containerAlias := im.byPath["github.com/concertalis/container"]
+	paths := make([]string, 0, len(im.byPath))
+	for path := range im.byPath {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	var b strings.Builder
+	fmt.Fprintf(&b, "package %s\n\nimport (\n", pkgName)
+	for _, path := range paths {
+		alias := im.byPath[path]
+		if alias == filepath.Base(path) {
+			fmt.Fprintf(&b, "\t%q\n", path)
+		} else {
+			fmt.Fprintf(&b, "\t%s %q\n", alias, path)
+		}
+	}
+	b.WriteString(")\n\n")
+	fmt.Fprintf(&b, "type %s struct{}\n\nfunc New%s() *%s { return &%s{} }\n\n",
+		typeName, typeName, typeName, typeName)
+	fmt.Fprintf(&b, "func (*%s) Start(%s.Context) error { return nil }\n", typeName, contextAlias)
+	fmt.Fprintf(&b, "func (*%s) Stop(%s.Context) error { return nil }\n", typeName, contextAlias)
+	fmt.Fprintf(&b, "func (*%s) Runtime() *%s.Runtime { return nil }\n", typeName, containerAlias)
+	for _, method := range rendered {
+		fmt.Fprintf(&b, "\nfunc (*%s) %s() (%s, error) {\n\tvar zero %s\n\treturn zero, nil\n}\n",
+			typeName, method.name, method.result, method.result)
+	}
+	return []byte(b.String())
+}
+
 func packagesDir(pkg *packages.Package) string {
 	files := pkg.GoFiles
 	if len(files) == 0 {
@@ -301,6 +570,7 @@ func readPackage(pkg *packages.Package, cleaner *cleaner, mapper pathMapper) (Pa
 		ImportPath: pkg.PkgPath,
 		Name:       pkg.Name,
 		Dir:        packagesDir(pkg),
+		Fset:       pkg.Fset,
 		Types:      pkg.Types,
 	}
 	result.DirRel = mapper.dirRel(result.Dir)
