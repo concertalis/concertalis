@@ -17,6 +17,7 @@ const (
 	CodeNoMarkedList        = "NO_MARKED_LIST"
 	CodeNotConstant         = "NOT_CONSTANT"
 	CodeUnnamedField        = "UNNAMED_FIELD"
+	CodeUnknownField        = "UNKNOWN_FIELD"
 	CodeInvalidLiteral      = "INVALID_LITERAL"
 	CodeEmptyDescriptorList = "EMPTY_DESCRIPTOR_LIST"
 	CodeInvalidDescriptor   = "INVALID_DESCRIPTOR"
@@ -26,6 +27,8 @@ const (
 	CodeScopeLeak           = "SCOPE_LEAK"
 	CodeConstructorMismatch = "CONSTRUCTOR_MISMATCH"
 	CodeUnsupportedLifetime = "UNSUPPORTED_LIFETIME"
+	CodeDuplicateAccessor   = "DUPLICATE_ACCESSOR"
+	CodeAccessorCollision   = "ACCESSOR_COLLISION"
 	CodeGeneratedMissing    = "GENERATED_MISSING"
 	CodeGeneratedStale      = "GENERATED_STALE"
 	CodeGeneratedNotOurs    = "GENERATED_NOT_OURS"
@@ -44,6 +47,7 @@ func codes() []string {
 		CodeNoMarkedList,
 		CodeNotConstant,
 		CodeUnnamedField,
+		CodeUnknownField,
 		CodeInvalidLiteral,
 		CodeEmptyDescriptorList,
 		CodeInvalidDescriptor,
@@ -53,6 +57,8 @@ func codes() []string {
 		CodeScopeLeak,
 		CodeConstructorMismatch,
 		CodeUnsupportedLifetime,
+		CodeDuplicateAccessor,
+		CodeAccessorCollision,
 		CodeGeneratedMissing,
 		CodeGeneratedStale,
 		CodeGeneratedNotOurs,

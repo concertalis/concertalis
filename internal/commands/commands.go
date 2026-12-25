@@ -54,6 +54,7 @@ type debugService struct {
 	Package  string             `json:"package"`
 	Key      string             `json:"key"`
 	Provider string             `json:"provider"`
+	Accessor string             `json:"accessor,omitempty"`
 	Lifetime string             `json:"lifetime"`
 	Requires []string           `json:"requires"`
 	Location contracts.Location `json:"location"`
@@ -344,6 +345,7 @@ func buildDebugData(project *source.Project, result check.Result) debugData {
 			Package:  service.Package,
 			Key:      service.Key,
 			Provider: service.Provider,
+			Accessor: service.Accessor,
 			Lifetime: service.Lifetime,
 			Requires: requires,
 			Location: service.Location,

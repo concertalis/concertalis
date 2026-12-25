@@ -62,7 +62,7 @@ func writeFile(t *testing.T, path, content string) {
 func newFixture(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
-	goMod := "module example.com/fixture\n\ngo 1.27\n\nrequire github.com/concertalis/container v0.3.0\n"
+	goMod := "module example.com/fixture\n\ngo 1.27\n\nrequire github.com/concertalis/container v0.4.0\n"
 	writeFile(t, filepath.Join(dir, "go.mod"), goMod)
 	sum, err := os.ReadFile(filepath.Join(repoRoot(t), "go.sum"))
 	if err != nil {
@@ -167,6 +167,7 @@ type debugService struct {
 	Package  string             `json:"package"`
 	Key      string             `json:"key"`
 	Provider string             `json:"provider"`
+	Accessor string             `json:"accessor,omitempty"`
 	Lifetime string             `json:"lifetime"`
 	Requires []string           `json:"requires"`
 	Location contracts.Location `json:"location"`
@@ -610,11 +611,11 @@ func TestBinaryDiagnosticCodes(t *testing.T) {
 		{
 			name: "UNNAMED_FIELD",
 			files: map[string]string{
-				"app/app.go": appSource(containerImport, "", `	{"NewRepo", container.Key{Type: "*dep.Repo"}, nil, container.Singleton},`),
+				"app/app.go": appSource(containerImport, "", `	{container.Key{Type: "*dep.Repo"}, "NewRepo", "", nil, container.Singleton},`),
 			},
 			code:   "UNNAMED_FIELD",
 			file:   "app/app.go",
-			needle: `"NewRepo"`,
+			needle: `container.Key{Type: "*dep.Repo"}`,
 		},
 		{
 			name: "INVALID_LITERAL",

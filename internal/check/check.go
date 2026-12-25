@@ -30,9 +30,63 @@ type Service struct {
 	Package  string
 	Key      string
 	Provider string
+	Accessor string
 	Lifetime string
 	Requires []string
 	Location contracts.Location
+}
+
+// accessorProblems mirrors container/gen's accessor checks: names may not
+// collide with the generated methods or application methods on the generated
+// type, and two descriptors in one graph may not share an accessor.
+func accessorProblems(pkg source.Package, descriptors []container.Descriptor) []diag.Problem {
+	declared := map[string]bool{
+		"Start":   true,
+		"Stop":    true,
+		"Runtime": true,
+	}
+	if pkg.Types != nil && pkg.Types.Scope() != nil {
+		if obj := pkg.Types.Scope().Lookup(pkg.TypeName); obj != nil {
+			if named, ok := types.Unalias(obj.Type()).(*types.Named); ok {
+				for method := range types.NewMethodSet(types.NewPointer(named)).Methods() {
+					declared[method.Obj().Name()] = true
+				}
+			}
+		}
+	}
+	first := make(map[string]int)
+	var problems []diag.Problem
+	for i, descriptor := range descriptors {
+		if descriptor.Accessor == "" || descriptor.Validate() != nil {
+			continue
+		}
+		symbol := sourceSymbol(pkg.Descriptors[i], pkg.ImportPath)
+		location := pkg.Descriptors[i].Location
+		if declared[descriptor.Accessor] {
+			problems = append(problems, diag.Error(
+				diag.CodeAccessorCollision,
+				location,
+				symbol,
+				fmt.Sprintf("accessor %q collides with a method on %s", descriptor.Accessor, pkg.TypeName),
+			))
+		}
+		if earlier, exists := first[descriptor.Accessor]; exists {
+			problem := diag.Error(
+				diag.CodeDuplicateAccessor,
+				location,
+				symbol,
+				fmt.Sprintf("accessor %q is already declared by %s", descriptor.Accessor, pkg.Descriptors[earlier].Provider),
+			)
+			problem.Related = []contracts.Related{{
+				Symbol:  sourceSymbol(pkg.Descriptors[earlier], pkg.ImportPath),
+				Message: "first declared at " + locationText(pkg.Descriptors[earlier].Location),
+			}}
+			problems = append(problems, problem)
+			continue
+		}
+		first[descriptor.Accessor] = i
+	}
+	return problems
 }
 
 // File is one generated file plan.
@@ -202,6 +256,7 @@ func analyzeBase(project *source.Project) baseAnalysis {
 				Package:  pkg.ImportPath,
 				Key:      descriptor.Provides.String(),
 				Provider: descriptor.Provider,
+				Accessor: descriptor.Accessor,
 				Lifetime: descriptor.Lifetime.String(),
 				Requires: requires,
 				Location: descriptor.Location,
@@ -245,6 +300,7 @@ func analyzeBase(project *source.Project) baseAnalysis {
 		for _, descriptor := range pkg.Descriptors {
 			descriptors = append(descriptors, container.Descriptor{
 				Provider: descriptor.Provider,
+				Accessor: descriptor.Accessor,
 				Provides: descriptor.Provides,
 				Requires: descriptor.Requires,
 				Lifetime: descriptor.Lifetime,
@@ -275,6 +331,7 @@ func analyzeBase(project *source.Project) baseAnalysis {
 				))
 			}
 		}
+		derived = append(derived, accessorProblems(pkg, descriptors)...)
 		base.byPackage[pkg.ImportPath] = append(base.byPackage[pkg.ImportPath], derived...)
 		base.problems = append(base.problems, derived...)
 	}
@@ -467,7 +524,17 @@ func isCleanup(t types.Type) bool {
 	if !ok {
 		return false
 	}
-	return !sig.Variadic() && sig.Params().Len() == 0 && sig.Results().Len() == 0
+	if sig.Variadic() || sig.Params().Len() != 0 {
+		return false
+	}
+	switch sig.Results().Len() {
+	case 0:
+		return true
+	case 1:
+		return types.Identical(sig.Results().At(0).Type(), types.Universe.Lookup("error").Type())
+	default:
+		return false
+	}
 }
 
 func resultForm(provider string, results *types.Tuple) (types.Type, bool, string) {
@@ -482,14 +549,14 @@ func resultForm(provider string, results *types.Tuple) (types.Type, bool, string
 		return results.At(0).Type(), true, ""
 	case 3:
 		if !isCleanup(results.At(1).Type()) {
-			return nil, false, provider + " returns a second value that is not func()"
+			return nil, false, provider + " returns a second value that is not func() or func() error"
 		}
 		if !types.Identical(results.At(2).Type(), errorType) {
 			return nil, false, provider + " returns a third value that is not error"
 		}
 		return results.At(0).Type(), true, ""
 	default:
-		return nil, false, fmt.Sprintf("%s returns %d values; want T, (T, error) or (T, func(), error)", provider, results.Len())
+		return nil, false, fmt.Sprintf("%s returns %d values; want T, (T, error), (T, func(), error) or (T, func() error, error)", provider, results.Len())
 	}
 }
 
@@ -541,6 +608,7 @@ func expectedFile(project *source.Project, pkg source.Package) (File, *diag.Prob
 	for _, descriptor := range pkg.Descriptors {
 		graph = append(graph, container.Descriptor{
 			Provider: descriptor.Provider,
+			Accessor: descriptor.Accessor,
 			Provides: descriptor.Provides,
 			Requires: descriptor.Requires,
 			Lifetime: descriptor.Lifetime,

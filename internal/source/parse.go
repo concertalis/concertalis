@@ -69,6 +69,14 @@ func parseDescriptor(pkg *packages.Package, mapper pathMapper, expr ast.Expr, de
 				continue
 			}
 			descriptor.Provider = value
+		case "Accessor":
+			value, constantOK := evalString(pkg.TypesInfo, kv.Value)
+			if !constantOK {
+				okAll = false
+				fail(diag.CodeNotConstant, kv.Value, "Accessor: want a constant string")
+				continue
+			}
+			descriptor.Accessor = value
 		case "Provides":
 			key, keyProblems, keyOK := parseKey(pkg, mapper, kv.Value, keyType)
 			problems = append(problems, keyProblems...)
@@ -93,6 +101,9 @@ func parseDescriptor(pkg *packages.Package, mapper pathMapper, expr ast.Expr, de
 				continue
 			}
 			descriptor.Lifetime = value
+		default:
+			okAll = false
+			fail(diag.CodeUnknownField, kv.Key, "this CLI version does not support Descriptor field \""+ident.Name+"\"")
 		}
 	}
 	fillSymbols(problems, descriptor, importPath)
@@ -215,6 +226,14 @@ func parseKey(pkg *packages.Package, mapper pathMapper, expr ast.Expr, keyType t
 				continue
 			}
 			key.Qualifier = value
+		default:
+			okAll = false
+			problems = append(problems, diag.Error(
+				diag.CodeUnknownField,
+				mapper.location(pkg.Fset, kv.Key.Pos()),
+				"",
+				"this CLI version does not support Key field \""+ident.Name+"\"",
+			))
 		}
 	}
 	return key, problems, okAll

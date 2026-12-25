@@ -133,16 +133,30 @@ func writeServices(w io.Writer, services []debugService) {
 		if len(service.Requires) > 0 {
 			requires = strings.Join(service.Requires, ",")
 		}
-		_, _ = fmt.Fprintf(w, "%s:%d:%d %s %s %s %s requires=%s\n",
-			service.Location.File,
-			service.Location.Line,
-			service.Location.Column,
-			service.Package,
-			service.Key,
-			service.Provider,
-			service.Lifetime,
-			requires,
-		)
+		if service.Accessor != "" {
+			_, _ = fmt.Fprintf(w, "%s:%d:%d %s %s %s %s requires=%s accessor=%s\n",
+				service.Location.File,
+				service.Location.Line,
+				service.Location.Column,
+				service.Package,
+				service.Key,
+				service.Provider,
+				service.Lifetime,
+				requires,
+				service.Accessor,
+			)
+		} else {
+			_, _ = fmt.Fprintf(w, "%s:%d:%d %s %s %s %s requires=%s\n",
+				service.Location.File,
+				service.Location.Line,
+				service.Location.Column,
+				service.Package,
+				service.Key,
+				service.Provider,
+				service.Lifetime,
+				requires,
+			)
+		}
 	}
 }
 

@@ -38,6 +38,7 @@ type Module struct {
 type Descriptor struct {
 	Package  string
 	Provider string
+	Accessor string
 	Provides container.Key
 	Requires []container.Key
 	Lifetime container.Lifetime
@@ -544,12 +545,16 @@ func revision(module Module, packages []Package) string {
 			for _, required := range descriptor.Requires {
 				requires = append(requires, required.String())
 			}
-			fmt.Fprintf(&b, "%s|%s|%s|%s\n",
+			row := fmt.Sprintf("%s|%s|%s|%s",
 				descriptor.Provider,
 				descriptor.Provides.String(),
 				descriptor.Lifetime.String(),
 				strings.Join(requires, ","),
 			)
+			if descriptor.Accessor != "" {
+				row += "|" + descriptor.Accessor
+			}
+			b.WriteString(row + "\n")
 		}
 	}
 	sum := sha256.Sum256([]byte(b.String()))

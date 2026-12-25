@@ -36,7 +36,7 @@ func writeFile(t *testing.T, path, content string) {
 func fixture(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
-	goMod := "module example.com/reader\n\ngo 1.27\n\nrequire github.com/concertalis/container v0.3.0\n"
+	goMod := "module example.com/reader\n\ngo 1.27\n\nrequire github.com/concertalis/container v0.4.0\n"
 	writeFile(t, filepath.Join(dir, "go.mod"), goMod)
 	sum, err := os.ReadFile(filepath.Join(repoRoot(t), "go.sum"))
 	if err != nil {
@@ -262,8 +262,8 @@ func TestUnnamedFields(t *testing.T) {
 	}{
 		{
 			name:   "descriptor",
-			list:   `{"NewRepo", container.Key{Type: "*dep.Repo"}, nil, container.Singleton}`,
-			needle: `"NewRepo"`,
+			list:   `{container.Key{Type: "*dep.Repo"}, "NewRepo", "", nil, container.Singleton}`,
+			needle: `container.Key{Type: "*dep.Repo"}`,
 		},
 		{
 			name:   "key",
