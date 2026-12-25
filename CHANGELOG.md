@@ -36,6 +36,12 @@ to [Semantic Versioning](https://semver.org/).
   accessors with their real `(T, error)` result types; when accessors exist the
   CLI loads once more with that stand-in, and projects without accessors keep
   loading with no extra load.
+- Loading no longer reports `PACKAGE_ERROR` when an application package
+  declares a package-level name matching a stand-in import (`context`,
+  `container`, or the name of a package whose type an accessor returns). Every
+  stand-in import is explicitly aliased as `containerstub1`, `containerstub2`,
+  and so on, and its zero-value local variables use fixed `containerstubZero`
+  names.
 
 ## [0.2.0] - 2026-12-24
 

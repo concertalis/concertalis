@@ -631,3 +631,112 @@ var services = []container.Descriptor{
 		t.Fatalf("accessor = %q", appPackage.Descriptors[0].Accessor)
 	}
 }
+
+func TestAccessorStubAvoidsApplicationNameClash(t *testing.T) {
+	t.Parallel()
+
+	staffetta := `package staffetta
+
+type Bus struct{}
+`
+	app := `package app
+
+import (
+	stf "example.com/reader/staffetta"
+	"github.com/concertalis/container"
+)
+
+const staffetta = "a name of the application"
+
+func NewBus() *stf.Bus { return &stf.Bus{} }
+
+func Use() (*stf.Bus, error) {
+	return NewApp().Bus()
+}
+
+//concertalis:container App
+var services = []container.Descriptor{
+	{Provider: "NewBus", Provides: container.Key{Type: "*staffetta.Bus"}, Lifetime: container.Singleton, Accessor: "Bus"},
+}
+`
+	dir := fixture(t, map[string]string{
+		"staffetta/staffetta.go": staffetta,
+		"app/app.go":             app,
+	})
+	project := readProject(t, dir, nil)
+	if len(project.Problems) != 0 {
+		t.Fatalf("problems = %+v", project.Problems)
+	}
+	var appPackage *Package
+	for i := range project.Packages {
+		if project.Packages[i].ImportPath == "example.com/reader/app" {
+			appPackage = &project.Packages[i]
+		}
+	}
+	if appPackage == nil || !appPackage.HasList || len(appPackage.Descriptors) != 1 {
+		t.Fatalf("packages = %+v", project.Packages)
+	}
+	if appPackage.Descriptors[0].Accessor != "Bus" {
+		t.Fatalf("accessor = %q", appPackage.Descriptors[0].Accessor)
+	}
+}
+
+func TestBasicStubAvoidsApplicationNames(t *testing.T) {
+	t.Parallel()
+
+	app := `package app
+
+import ctr "github.com/concertalis/container"
+
+const (
+	context   = "application context"
+	container = "application container"
+)
+
+type Repo struct{}
+
+func NewRepo() *Repo { return &Repo{} }
+
+func Use() string { return context + container }
+
+//concertalis:container App
+var services = []ctr.Descriptor{
+	{Provider: "NewRepo", Provides: ctr.Key{Type: "*app.Repo"}, Lifetime: ctr.Singleton},
+}
+`
+	dir := fixture(t, map[string]string{"app/app.go": app})
+	project := readProject(t, dir, nil)
+	if len(project.Problems) != 0 {
+		t.Fatalf("problems = %+v", project.Problems)
+	}
+	if len(project.Packages) != 1 || !project.Packages[0].HasList || len(project.Packages[0].Descriptors) != 1 {
+		t.Fatalf("packages = %+v", project.Packages)
+	}
+}
+
+func TestAccessorStubAvoidsZeroTypeName(t *testing.T) {
+	t.Parallel()
+
+	app := `package app
+
+import "github.com/concertalis/container"
+
+type zero struct{}
+
+func NewValue() zero { return zero{} }
+
+func Use() (zero, error) {
+	return NewApp().Value()
+}
+
+//concertalis:container App
+var services = []container.Descriptor{
+	{Provider: "NewValue", Provides: container.Key{Type: "app.zero"}, Lifetime: container.Singleton, Accessor: "Value"},
+}
+`
+	dir := fixture(t, map[string]string{"app/app.go": app})
+	project := readProject(t, dir, nil)
+	if len(project.Problems) != 0 {
+		t.Fatalf("problems = %+v", project.Problems)
+	}
+}

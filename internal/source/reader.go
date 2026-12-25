@@ -273,23 +273,14 @@ func discoverOverlay(dir, pattern string, mapper pathMapper) (map[string][]byte,
 	return overlay, nil
 }
 
-func packageStub(pkgName, typeName string) []byte {
-	return []byte(fmt.Sprintf(`package %s
-
-import (
-	"context"
-
-	"github.com/concertalis/container"
+const (
+	stubImportPrefix = "containerstub"
+	stubZeroName     = "containerstubZero"
 )
 
-type %s struct{}
-
-func New%s() *%s { return &%s{} }
-
-func (*%s) Start(context.Context) error { return nil }
-func (*%s) Stop(context.Context) error  { return nil }
-func (*%s) Runtime() *container.Runtime { return nil }
-`, pkgName, typeName, typeName, typeName, typeName, typeName, typeName, typeName))
+func packageStub(pkgName, typeName string) []byte {
+	im := newStubImports("")
+	return renderStub(pkgName, typeName, im, nil)
 }
 
 type stubAccessor struct {
@@ -457,24 +448,25 @@ func canonicalType(t types.Type) string {
 
 type stubImports struct {
 	byPath map[string]string
-	byName map[string]string
 	local  string
+	next   int
 }
 
 func newStubImports(local string) *stubImports {
 	im := &stubImports{
 		local:  local,
 		byPath: make(map[string]string),
-		byName: make(map[string]string),
 	}
-	im.add("context", "context")
-	im.add("github.com/concertalis/container", "container")
+	im.add("context")
+	im.add("github.com/concertalis/container")
 	return im
 }
 
-func (im *stubImports) add(path, alias string) {
+func (im *stubImports) add(path string) string {
+	im.next++
+	alias := fmt.Sprintf("%s%d", stubImportPrefix, im.next)
 	im.byPath[path] = alias
-	im.byName[alias] = path
+	return alias
 }
 
 func (im *stubImports) qualifier(pkg *types.Package) string {
@@ -484,35 +476,15 @@ func (im *stubImports) qualifier(pkg *types.Package) string {
 	if alias, ok := im.byPath[pkg.Path()]; ok {
 		return alias
 	}
-	name := pkg.Name()
-	if _, used := im.byName[name]; used {
-		base := name + "gen"
-		name = base
-		for i := 2; ; i++ {
-			if _, taken := im.byName[name]; !taken {
-				break
-			}
-			name = fmt.Sprintf("%s%d", base, i)
-		}
-	}
-	im.byPath[pkg.Path()] = name
-	im.byName[name] = pkg.Path()
-	return name
+	return im.add(pkg.Path())
 }
 
-func packageStubWithAccessors(pkgName, typeName, localPath string, methods []stubAccessor) []byte {
-	im := newStubImports(localPath)
-	type renderedAccessor struct {
-		name   string
-		result string
-	}
-	rendered := make([]renderedAccessor, len(methods))
-	for i, method := range methods {
-		rendered[i] = renderedAccessor{
-			name:   method.name,
-			result: types.TypeString(method.result, im.qualifier),
-		}
-	}
+type renderedAccessor struct {
+	name   string
+	result string
+}
+
+func renderStub(pkgName, typeName string, im *stubImports, methods []renderedAccessor) []byte {
 	contextAlias := im.byPath["context"]
 	containerAlias := im.byPath["github.com/concertalis/container"]
 	paths := make([]string, 0, len(im.byPath))
@@ -523,24 +495,34 @@ func packageStubWithAccessors(pkgName, typeName, localPath string, methods []stu
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\nimport (\n", pkgName)
 	for _, path := range paths {
-		alias := im.byPath[path]
-		if alias == filepath.Base(path) {
-			fmt.Fprintf(&b, "\t%q\n", path)
-		} else {
-			fmt.Fprintf(&b, "\t%s %q\n", alias, path)
-		}
+		fmt.Fprintf(&b, "\t%s %q\n", im.byPath[path], path)
 	}
 	b.WriteString(")\n\n")
 	fmt.Fprintf(&b, "type %s struct{}\n\nfunc New%s() *%s { return &%s{} }\n\n",
 		typeName, typeName, typeName, typeName)
-	fmt.Fprintf(&b, "func (*%s) Start(%s.Context) error { return nil }\n", typeName, contextAlias)
-	fmt.Fprintf(&b, "func (*%s) Stop(%s.Context) error { return nil }\n", typeName, contextAlias)
-	fmt.Fprintf(&b, "func (*%s) Runtime() *%s.Runtime { return nil }\n", typeName, containerAlias)
-	for _, method := range rendered {
-		fmt.Fprintf(&b, "\nfunc (*%s) %s() (%s, error) {\n\tvar zero %s\n\treturn zero, nil\n}\n",
-			typeName, method.name, method.result, method.result)
+	fmt.Fprintf(&b, "func (*%s) Start(%s.Context) error {\n\tvar %s error\n\treturn %s\n}\n",
+		typeName, contextAlias, stubZeroName, stubZeroName)
+	fmt.Fprintf(&b, "func (*%s) Stop(%s.Context) error {\n\tvar %s error\n\treturn %s\n}\n",
+		typeName, contextAlias, stubZeroName, stubZeroName)
+	fmt.Fprintf(&b, "func (*%s) Runtime() *%s.Runtime {\n\tvar %s *%s.Runtime\n\treturn %s\n}\n",
+		typeName, containerAlias, stubZeroName, containerAlias, stubZeroName)
+	for _, method := range methods {
+		fmt.Fprintf(&b, "\nfunc (*%s) %s() (%s, error) {\n\tvar %s %s\n\tvar %sErr error\n\treturn %s, %sErr\n}\n",
+			typeName, method.name, method.result, stubZeroName, method.result, stubZeroName, stubZeroName, stubZeroName)
 	}
 	return []byte(b.String())
+}
+
+func packageStubWithAccessors(pkgName, typeName, localPath string, methods []stubAccessor) []byte {
+	im := newStubImports(localPath)
+	rendered := make([]renderedAccessor, len(methods))
+	for i, method := range methods {
+		rendered[i] = renderedAccessor{
+			name:   method.name,
+			result: types.TypeString(method.result, im.qualifier),
+		}
+	}
+	return renderStub(pkgName, typeName, im, rendered)
 }
 
 func packagesDir(pkg *packages.Package) string {

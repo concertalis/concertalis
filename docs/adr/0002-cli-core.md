@@ -466,3 +466,12 @@ $ xdrun ci
   accessor in the same package as its marked list; `container/gen` v0.4.0 still
   refuses that call during generation, which is a container limitation rather
   than a CLI reading limitation.
+- Every import in a stand-in file is explicitly aliased as `containerstub1`,
+  `containerstub2`, and so on, and its zero-value local variables use fixed
+  `containerstubZero` names. An application's package-level names therefore
+  cannot collide with the stand-in's imports or hide its types while loading,
+  unless the application itself declares one of those exact `containerstub…`
+  identifiers. A package-level declaration that shadows the predeclared
+  `error` type remains unsupported: once a package declares its own `error`,
+  nothing in that package can name the predeclared one, and the generated file
+  needs it too.

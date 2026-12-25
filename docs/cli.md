@@ -86,7 +86,17 @@ no network request.
 The existing `container_gen.go` of a marked package is ignored while loading:
 the CLI substitutes a stand-in file for it, including the declared accessor
 methods with their real result types, so another package—or the same package—can
-call an accessor before the file is generated or after it becomes stale.
+call an accessor before the file is generated or after it becomes stale. The
+stand-in is internal and is never written to disk. Every package it refers to is
+imported under a fixed alias such as `containerstub1`, and its zero-value local
+variables use fixed `containerstubZero` names, so application package-level
+names such as `context`, `container`, an imported package's name or `zero` do
+not collide with or hide the stand-in's types. An application that itself
+declares one of the exact `containerstub…` identifiers is not covered. A
+package-level declaration that shadows the predeclared `error` type remains
+outside the stand-in's reach, because a package that declares its own `error`
+has no way to name the predeclared one; the generated file cannot name it
+either.
 
 ## Generate
 
