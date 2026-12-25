@@ -132,7 +132,7 @@ func TestBinaryGeneratedFileMatchesContainerGen(t *testing.T) {
 		t.Fatalf("container/gen Generate: %v", err)
 	}
 	if !bytes.Equal(got, want.Source) {
-		t.Fatalf("CLI generated file differs from container/gen v0.4.0\n--- CLI\n%s\n--- gen\n%s", got, want.Source)
+		t.Fatalf("CLI generated file differs from container/gen v0.4.1\n--- CLI\n%s\n--- gen\n%s", got, want.Source)
 	}
 }
 
@@ -325,6 +325,28 @@ func TestBinaryAccessorCalledFromAnotherPackage(t *testing.T) {
 		t.Fatalf("debug:container with caller = %+v", debugData)
 	}
 	runGo(t, dir, "build", "./...")
+	if output := runGo(t, dir, "run", "./cmd"); output != "accessor ok\n" {
+		t.Fatalf("running caller = %q", output)
+	}
+}
+
+func TestBinaryAccessorCalledFromSamePackage(t *testing.T) {
+	files := accessorCallerFiles()
+	files["app/use.go"] = `package app
+
+import "example.com/fixture/dep"
+
+const context = "a name of the application"
+
+func UseRepo(instance *App) (*dep.Repo, error) { return instance.Repo() }
+`
+	dir := newFixture(t, files)
+
+	for _, args := range [][]string{{"generate"}, {"generate", "--check"}, {"validate"}, {"debug:container"}} {
+		if out, stderr, code := runBinary(t, dir, args...); code != 0 || stderr != "" {
+			t.Fatalf("%v: exit %d stderr %q\n%s", args, code, stderr, out)
+		}
+	}
 	if output := runGo(t, dir, "run", "./cmd"); output != "accessor ok\n" {
 		t.Fatalf("running caller = %q", output)
 	}

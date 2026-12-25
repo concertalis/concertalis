@@ -62,7 +62,7 @@ func writeFile(t *testing.T, path, content string) {
 func newFixture(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
-	goMod := "module example.com/fixture\n\ngo 1.27\n\nrequire github.com/concertalis/container v0.4.0\n"
+	goMod := "module example.com/fixture\n\ngo 1.27\n\nrequire github.com/concertalis/container v0.4.1\n"
 	writeFile(t, filepath.Join(dir, "go.mod"), goMod)
 	sum, err := os.ReadFile(filepath.Join(repoRoot(t), "go.sum"))
 	if err != nil {
@@ -308,7 +308,7 @@ func TestBinaryVersionJSON(t *testing.T) {
 		t.Fatalf("version envelope: %+v", env)
 	}
 	data := decodeData[versionPayload](t, env)
-	if data.Kind != "version" || data.Version != "0.2.0" || len(data.Components) != 6 {
+	if data.Kind != "version" || data.Version != "0.3.0" || len(data.Components) != 6 {
 		t.Fatalf("version data = %+v", data)
 	}
 	compareGolden(t, "version.json", output)
@@ -317,7 +317,7 @@ func TestBinaryVersionJSON(t *testing.T) {
 		t.Fatal("version JSON is not byte-stable")
 	}
 	text, stderr, code := runBinary(t, dir, "version")
-	if code != 0 || stderr != "" || !strings.HasPrefix(text, "concertalis 0.2.0\n") {
+	if code != 0 || stderr != "" || !strings.HasPrefix(text, "concertalis 0.3.0\n") {
 		t.Fatalf("version text: exit %d stdout %q stderr %q", code, text, stderr)
 	}
 	textAgain, _, _ := runBinary(t, dir, "version")

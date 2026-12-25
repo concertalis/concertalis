@@ -5,7 +5,7 @@ Concertalis ecosystem: one module that pins the selected libraries to versions
 known to work together, and one `concertalis` command that scaffolds,
 generates, validates, debugs, makes and exposes the MCP and LSP surfaces.
 
-> **Status: v0.2.0.** The CLI has its core commands: `generate`, `validate`,
+> **Status: v0.3.0.** The CLI has its core commands: `generate`, `validate`,
 > `debug:container`, `version` and `help`. The root package lists the component
 > versions that belong together. Scaffolding (`new`, `make`), the other `debug`
 > commands, MCP and LSP are planned. See [the CLI guide](cli.md) and

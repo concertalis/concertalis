@@ -12,8 +12,8 @@ import (
 func TestVersionConstant(t *testing.T) {
 	t.Parallel()
 
-	if Version != "0.2.0" {
-		t.Errorf("Version = %q, want 0.2.0", Version)
+	if Version != "0.3.0" {
+		t.Errorf("Version = %q, want 0.3.0", Version)
 	}
 	if !validVersion(Version) {
 		t.Errorf("Version %q is not major.minor.patch", Version)
@@ -99,7 +99,7 @@ func TestPinnedVersions(t *testing.T) {
 
 	want := map[string]string{
 		"contracts":    "0.1.0",
-		"container":    "0.4.0",
+		"container":    "0.4.1",
 		"config":       "0.2.0",
 		"kernel":       "0.2.0",
 		"console":      "0.2.0",

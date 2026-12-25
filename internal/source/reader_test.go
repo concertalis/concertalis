@@ -36,7 +36,7 @@ func writeFile(t *testing.T, path, content string) {
 func fixture(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
-	goMod := "module example.com/reader\n\ngo 1.27\n\nrequire github.com/concertalis/container v0.4.0\n"
+	goMod := "module example.com/reader\n\ngo 1.27\n\nrequire github.com/concertalis/container v0.4.1\n"
 	writeFile(t, filepath.Join(dir, "go.mod"), goMod)
 	sum, err := os.ReadFile(filepath.Join(repoRoot(t), "go.sum"))
 	if err != nil {

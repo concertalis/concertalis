@@ -4,7 +4,7 @@
 
 Framework distribution, glue and the canonical concertalis CLI (generate, validate, debug, make, context, MCP, LSP).
 
-> **Status: v0.2.0.** The CLI has its core commands: `generate`, `validate`,
+> **Status: v0.3.0.** The CLI has its core commands: `generate`, `validate`,
 > `debug:container`, `version` and `help`. The root package lists the component
 > versions that belong together. Scaffolding (`new`, `make`), the other `debug`
 > commands, MCP and LSP are planned. Until v1.0.0 a minor version may change the
@@ -13,7 +13,7 @@ Framework distribution, glue and the canonical concertalis CLI (generate, valida
 ## Install
 
 ```text
-go install github.com/concertalis/concertalis/cmd/concertalis@v0.2.0
+go install github.com/concertalis/concertalis/cmd/concertalis@v0.3.0
 ```
 
 Requires Go 1.27 or later. Mark your services in Go code, then let the CLI write

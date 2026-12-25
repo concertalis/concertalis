@@ -407,9 +407,9 @@ $ xdrun ci
 
 ## Amendments
 
-### 2026-12-25: accessors, `container` v0.4.0 and unknown fields (Proposed)
+### 2026-12-25: accessors, `container` v0.4.1 and unknown fields (Accepted)
 
-- The distribution pins `container` v0.4.0. The CLI reads
+- The distribution pins `container` v0.4.1. The CLI reads
   `container.Descriptor.Accessor` as a constant string using the same rule as
   `Provider`: a literal, a constant expression or a constant from another
   package is accepted, and a function call is `NOT_CONSTANT` at the expression.
@@ -417,7 +417,7 @@ $ xdrun ci
   does not know is `UNKNOWN_FIELD` at that field. Its message names the field
   and says that this CLI version does not support it, so an application built
   against a newer `container` fails clearly instead of losing the field.
-- Accessor validation mirrors `container/gen` v0.4.0. An invalid accessor name
+- Accessor validation mirrors `container/gen` v0.4.1. An invalid accessor name
   fails through `container.Descriptor.Validate` as `INVALID_DESCRIPTOR` at the
   descriptor. Two descriptors in one package graph with the same accessor are
   `DUPLICATE_ACCESSOR` at the later descriptor, with the first in `related`. An
@@ -463,9 +463,8 @@ $ xdrun ci
   descriptor diagnostic is reported; stand-in methods are not treated as
   application methods for `ACCESSOR_COLLISION`. A project without accessors is
   loaded once, as before, with no extra load. Loading accepts a call to an
-  accessor in the same package as its marked list; `container/gen` v0.4.0 still
-  refuses that call during generation, which is a container limitation rather
-  than a CLI reading limitation.
+  accessor in the same package as its marked list, and so does the pinned
+  `container/gen` v0.4.1; v0.4.0 refused it.
 - Every import in a stand-in file is explicitly aliased as `containerstub1`,
   `containerstub2`, and so on, and its zero-value local variables use fixed
   `containerstubZero` names. An application's package-level names therefore
